@@ -25,9 +25,7 @@ public static class RunFlow
             }
             if (OverlayClicks.HasRewardUi())
             {
-                var choices = SelectChoices.Capture(OverlayClicks.AwaitingConfirm);
-                var actions = choices.Select((_, i) => SnapshotFactory.Act("choose_reward", ("choice_slot", i))).ToList();
-                return Frame("card_reward", act, floor, architect, "rewards", actions, "reward_choices", choices);
+                return SelectionFrame("card_reward", act, floor, architect);
             }
             var map = MapChoices();
             if (map.Count > 0 || MapIsOpen())
@@ -177,6 +175,14 @@ public static class RunFlow
         if (ScreenAdvance.InWorldRoom()) { return "world"; }
         if (IsLoading()) { return "loading"; }
         return "unknown";
+    }
+
+    /// Card/reward selection overlay; in combat (Headbutt, discovery, ...) the phase stays "combat".
+    internal static Dictionary<string, object?> SelectionFrame(string phase, int act, int floor, bool architect)
+    {
+        var choices = SelectChoices.Capture(OverlayClicks.AwaitingConfirm);
+        var actions = choices.Select((_, i) => SnapshotFactory.Act("choose_reward", ("choice_slot", i))).ToList();
+        return Frame(phase, act, floor, architect, "rewards", actions, "reward_choices", choices);
     }
 
     private static Dictionary<string, object?> Frame(

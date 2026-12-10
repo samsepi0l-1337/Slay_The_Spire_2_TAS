@@ -26,6 +26,11 @@ public static class SnapshotFactory
                 return RunFlow.OutOfCombat();
             }
             var pcs = player.PlayerCombatState;
+            if (!HandSelect.Active() && OverlayClicks.HasRewardUi())
+            {
+                var selectRun = RunManager.Instance?.DebugOnlyGetState();
+                return RunFlow.SelectionFrame("combat", (selectRun?.CurrentActIndex ?? 0) + 1, selectRun?.ActFloor ?? 1, false);
+            }
             var enemies = PlayerState.Enemies(state);
             var playPhase = ReadBool(combat, "IsPlayPhase") ?? pcs.Phase.ToString().Contains("Play", StringComparison.OrdinalIgnoreCase);
             var run = RunManager.Instance?.DebugOnlyGetState();
