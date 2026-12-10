@@ -1,117 +1,29 @@
 # Implementation Ledger
 
-## Current State
+## Done (verified by tests)
 
-This repository now contains the first fixture-based runtime source tree, tests, bridge project skeleton, build script, patch-point config, and telemetry fixtures.
+- [x] Rust crate replaces the Python stack (tch 0.27 / libtorch 2.15.0).
+- [x] Snapshot contract with fail-closed validation and frame ordering (`src/snapshot.rs`).
+- [x] Entity-token encoder: cards/relics/potions/powers/enemies/choices are ids only (`src/encode.rs`).
+- [x] Masked actor-critic + JEPA (EMA target) network, deep MLPs (`src/model.rs`).
+- [x] Online PPO with GAE, saves after every update (`src/ppo.rs`).
+- [x] Win/loss reward tracker (`src/outcome.rs`).
+- [x] Per-character curriculum and model directories (`src/curriculum.rs`).
+- [x] Live loop, status/run logs, TCP + Windows named pipe transport, CLI `play`/`smoke`.
+- [x] e2e: real binary plays over TCP against a bridge stand-in; in-process two-character run with rotation and updates.
+- [x] Coverage: 100% lines and functions (`cargo llvm-cov`), clippy `-D warnings` clean.
 
-Implemented or present:
+## Done (bridge, compiled on Windows against v0.111.1)
 
-- [x] Documentation set under `docs/`
-- [x] Root `README.md`
-- [x] Python metadata in `pyproject.toml`
-- [x] Python version pin in `.python-version`
-- [x] `uv.lock`
-- [x] Dockerfile skeleton
-- [x] Windows executable workflow file for the new CLI smoke surface
-- [x] `src/sts2_tas/`
-- [x] `tests/`
-- [x] `scripts/build-windows-exe.ps1`
-- [x] `bridge/Sts2TelemetryBridge`
-- [x] `config/patch-points.0.1-test.json`
-- [x] `data/fixtures/`
+- [x] Character target over the pipe; `extras.character`.
+- [x] Raw observations: card ids (+upgraded), real enemy intents/intent damage/powers, player powers, relics, potions,
+      deck, orbs, stars, Osty hp, room type, ascension, real out-of-combat hp/gold.
+- [x] Learnable options: map node types, card reward picks + skip, deck-select targets (removal/upgrade/transform) + skip,
+      reward buttons + proceed, rest options, shop purchases, treasure chest/relics, potion use/discard, `leave_room`.
+- [x] Clear detection limited to `victory` / `act3_boss_cleared`.
 
-Not present:
+## Not yet verified on the live game
 
-- [x] live Godot/Harmony attach against the actual game process
-- [x] production named-pipe transport
-- [x] real Windows `--execute` acknowledgement against Slay the Spire 2
-
-## Target Public Commands
-
-- [x] `bridge-smoke`: load a telemetry fixture and validate schema compatibility.
-- [x] `env-step`: run one Gymnasium-style environment step from a snapshot and macro action index.
-- [x] `collect-demo`: collect heuristic demonstrations into JSONL.
-- [x] `train-bc`: train a behavioral cloning policy from demonstrations.
-- [x] `train-ppo`: run a MaskablePPO-shaped smoke path backed by the legal-action BC table.
-- [x] `evaluate-policy`: evaluate a BC policy against recorded fixture transitions.
-- [x] `act`: convert a macro action into a dry-run or `--execute` input plan.
-- [x] `run-local`: run a fixture snapshot, policy choice, environment step, dataset logging, and dry-run executor boundary.
-- [x] `run-qstar`: play a snapshot to terminal with Q* search, online TD weight updates, and optional `--execute`.
-- [x] `run-live`: play live telemetry frames from Harmony/TCP, send macros, and update Q* weights.
-
-## Target Python Modules
-
-- [x] `telemetry_schema.py`: typed state, `TelemetrySnapshot`, `ValidAction`, `MacroAction`, validation.
-- [x] `telemetry_client.py`: frame reader plus stream client with reconnect counting, corrupt-frame, duplicate, and out-of-order rejection.
-- [x] `env.py`: Gymnasium-style adapter with `reset`, `step`, `action_masks`, reward, terminal handling.
-- [x] `action_space.py`: deterministic flatten/unflatten and mask generation.
-- [x] `executor.py`: guarded dry-run and `--execute`-gated macro-action execution plan.
-- [x] `heuristic.py`: baseline combat/reward/map/shop/event/rest policy.
-- [x] `bc.py`: torch-backed behavioral cloning training and valid-action scoring, with legacy JSON table compatibility.
-- [x] `rl.py`: MaskablePPO-shaped smoke training path backed by the legal-action BC artifact.
-- [x] `qstar.py`: Q* limited-depth search over legal macros, online TD weight updates during play, and `run-qstar`.
-- [x] `live.py`: live Q* loop over Harmony/TCP frames with HP-delta rewards. Combat-only TD; UI overlays are not terminal.
-- [x] Q* features scaled to STS2 wiki (Ironclad 80 HP, energy 3, A10) with a two-layer net.
-- [x] OverlayClicks treats `NDeckTransformSelectScreen` as reward UI: one grid Press then preview confirm.
-- [x] Combat `NPlayerHand.IsInCardSelection` (Armaments) Presses a holder then `%SelectModeConfirmButton`.
-- [x] Rest site awaits `ChooseLocalOption` then `AfterSelectingOption` before Proceed.
-- [x] Card reward `choose_reward` slot 1 clicks skip (넘어가기).
-- [x] `jepa.py`: action-conditioned JEPA (EMA target, latent MSE) trained on every live transition; its latent feeds Q* inputs.
-- [x] `curriculum.py` + `run-live --characters all`: per-run rotation over IRONCLAD, SILENT, DEFECT, REGENT, NECROBINDER with per-character models and stats.
-- [x] Bridge `CharacterPick`: pipe `{"character": X}` selects that `NCharacterSelectButton`; snapshots report `extras.character`.
-- [x] `is_cleared` counts only `victory`/`act3_boss_cleared`; combat `act3_boss_cleared` no longer fires on any act-3 combat end.
-- [ ] Per-character clear proven on the live game (not yet observed).
-- [x] `dataset.py`: JSONL first, SQLite/Parquet compatible transition records.
-
-## Target Bridge Surface
-
-- [x] `bridge/Sts2TelemetryBridge`: minimal .NET C# project skeleton.
-- [x] `.sln` and executable `.csproj`: checked in with the bridge project so build/run shape is versioned.
-- [x] Harmony bootstrap for real game versioned patch points.
-- [x] `patch-points.<game_version>.json`: fixture inspected symbols and source assumptions.
-- [x] Named pipe default transport (`sts2-tas`) and TCP fixture `pipe-serve`.
-- [x] `MacroActionCommand`: Python-to-bridge command envelope for validated executor requests.
-- [x] Schema-versioned fixture smoke and fail-closed config.
-
-## Current Dependency Contract
-
-Currently declared runtime dependencies:
-
-- [x] `numpy`
-- [x] `pillow`
-- [x] `torch`
-- [x] `pyobjc-framework-quartz` on macOS only
-
-Currently declared dev/build dependencies:
-
-- [x] `pytest`
-- [x] `pytest-cov`
-- [x] `pyinstaller`
-
-Target dependencies not yet declared:
-
-- [ ] `gymnasium`
-- [ ] `stable-baselines3`
-- [ ] `sb3-contrib`
-- [ ] `pydantic`
-- [ ] `pandas`
-- [ ] `pyautogui`
-- [ ] `pynput`
-- [ ] `mss`
-- [ ] `opencv-python`
-- [ ] `mlflow`
-
-## Safety Checklist
-
-- [x] Single-player/local research wording appears in README and architecture docs.
-- [x] Online co-op and Steam Leaderboards automation are explicitly forbidden.
-- [x] Native input is documented as gated by `--execute`.
-- [x] The model is documented as never predicting raw mouse coordinates.
-- [x] Runtime implementation enforces `--execute`.
-- [x] Invalid action masks fail closed in code.
-- [x] Terminal/menu snapshots reject stale non-empty actions.
-- [x] Telemetry schema parsing rejects unsupported schema versions, boolean integer slots, and out-of-range action slots.
-- [x] Frame ordering rejects boolean sequence values.
-- [x] Environment steps persist the next snapshot before exposing the next mask.
-- [x] Demo JSONL records include BC-compatible `state`, `valid_actions`, and `chosen_action` aliases while preserving audit fields.
-- [x] Runtime logs include enough state/action/reward context for audit and replay of decisions.
+- [ ] New bridge options exercised end to end in a live session (shop purchase, treasure relic, deck-select pick, potions).
+- [ ] Any character clearing Act 3.
+- [ ] Regent combat stall seen once with the old loop: `DEFEND_REGENT must be added to a CombatState before adding it to this pile`.

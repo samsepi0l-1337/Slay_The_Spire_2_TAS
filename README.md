@@ -1,75 +1,37 @@
 # StS2 TAS
 
-This repository contains a telemetry-driven ML automation research stack for Slay the Spire 2.
-
-## Current State
-
-The current checkout has the first runnable fixture-based automation and learning stack.
-
-Present files:
-
-- `src/sts2_tas/`: telemetry schema/client, Gymnasium-style env adapter, action masks, dry-run executor, heuristic policy, torch BC/PPO-smoke training, Q* play with online weight updates, a JEPA latent world model feeding Q*, a per-character curriculum, dataset logging, and CLI.
-- `tests/`: regression tests for schema, action space, env, executor, heuristic, dataset, ML, and CLI.
-- `data/fixtures/`: fixture telemetry and ML smoke records.
-- `bridge/Sts2TelemetryBridge/`: minimal .NET bridge project skeleton for fixture smoke.
-- `config/`: versioned patch-point fixture config.
-- `docs/`: architecture, rewrite plan, roadmap, Docker boundary, and implementation checklist.
-- `pyproject.toml`: package metadata, Python `>=3.14`, CLI entry point, and coverage settings.
-- `.python-version`: pinned to `3.14.5`.
-- `Dockerfile`: Python CLI image.
-- `.github/workflows/windows-exe.yml`: Windows executable workflow for the new CLI smoke surface.
-
-The implementation is fixture/local research only. It does not claim live gameplay automation until a Windows local session proves bridge attach, target process detection, valid action masks, dry-run plan, and `--execute` acknowledgement against the actual game.
-
-## Runtime Direction
-
-The target architecture is:
+Single-player, local research agent that learns to clear Slay the Spire 2 with every character by playing it.
 
 ```text
-Slay the Spire 2
-  -> C# Godot/Harmony telemetry bridge
-  -> Python Gymnasium environment and ML policy
-  -> macro-action executor
-  -> guarded local input only when explicitly enabled
+Slay the Spire 2 (Godot/.NET)
+  └─ bridge/Sts2TasMod  (C# Harmony mod, named pipe `sts2-tas`)
+        ├─ emits snapshots: raw ids + observations, legal options for the current decision
+        └─ applies the chosen option through game APIs (no raw mouse coordinates)
+  └─ sts2-tas (Rust, tch/libtorch)
+        ├─ masked PPO actor-critic over the legal options
+        ├─ JEPA latent world-model loss (EMA target encoder)
+        └─ online updates while playing, one model per character
 ```
 
-The model must choose structured macro actions such as `play_card(hand_slot=2, target_slot=0)`, `end_turn`, or `choose_reward(choice_slot=1)`. It must not learn or emit raw mouse coordinates.
+Cards, relics, potions, powers, enemies, map nodes, rest options and shop entries are only id tokens the network embeds.
+No hand-written card damage/block or heuristics: the reward is win/loss (combat win +1/elite +2/boss +3, death −1, run clear +10).
 
-This stack is for single-player local research only. Do not use it for online co-op, Steam Leaderboards, public matchmaking, anti-cheat bypass, game result mutation, memory writes, or network-match automation. Real OS input must remain gated by `--execute`; dry-run planning and structured logs are the default workflow.
-
-## Public Commands
-
-Implemented commands:
-
-- `bridge-smoke --fixture data/fixtures/telemetry-combat.json`
-- `env-step --snapshot data/fixtures/telemetry-combat.json --action-index 0`
-- `collect-demo --snapshot data/fixtures/telemetry-combat.json --output /tmp/demo.jsonl`
-- `train-bc --dataset data/fixtures/ml-train-smoke.jsonl --model /tmp/bc.json`
-- `train-ppo --dataset data/fixtures/ml-train-smoke.jsonl --model /tmp/ppo.json --timesteps 2`
-- `evaluate-policy --dataset data/fixtures/ml-train-smoke.jsonl --model /tmp/bc.json`
-- `act --action-json '{"action_type":"end_turn","args":{}}'`
-- `run-local --snapshot data/fixtures/telemetry-combat.json --episodes 1 --output /tmp/run.jsonl`
-- `run-qstar --snapshot data/fixtures/telemetry-combat.json --model /tmp/qstar.json --output /tmp/qstar.jsonl --episodes 2`
-- `run-live --transport tcp:127.0.0.1:28771 --model /tmp/qstar.json --output /tmp/live.jsonl --execute`
-- `run-live --transport pipe:sts2-tas --model models/qstar-live.json --output models/one-run.jsonl --until-clear --characters all --execute` (one model per character: `models/qstar-live-<character>.json`)
-
-Retired command families are historical compatibility names. If old source or tests are restored, treat these as debt to remove or replace: `tas-probe`, `tas-record`, `tas-replay`, `tas-verify`, `tas-search`, OCR-first `live-step`, and OCR-first `live-learn-loop`.
-
-## Current Verification
-
-Current verification:
+## Commands
 
 ```bash
-uv lock --check
-git diff --check
-PYTHONPATH=src uv run --extra dev pytest --cov=sts2_tas --cov-fail-under=100
+source scripts/dev-env.sh          # macOS arm64 only: libtorch from a PyTorch 2.15.0 wheel
+cargo test                         # unit + e2e (TCP bridge stand-in, real binary)
+cargo llvm-cov --summary-only      # line/function coverage
+cargo run -- smoke --fixture data/fixtures/telemetry-combat.json
+cargo run --release -- play --transport pipe:sts2-tas --model-dir models --characters all --execute
 ```
 
-## Docs
+On Windows `scripts/windows-play.ps1 -Characters all` builds, signs and deploys the mod, launches the game and starts the
+agent; `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
 
-- [docs/README.md](docs/README.md)
-- [docs/architecture.md](docs/architecture.md)
-- [docs/plan.md](docs/plan.md)
-- [docs/implemented-work.md](docs/implemented-work.md)
-- [docs/roadmap.md](docs/roadmap.md)
-- [docs/docker.md](docs/docker.md)
+## Safety
+
+Single-player local research only. Do not use it for online co-op, leaderboards, matchmaking, anti-cheat bypass, memory
+writes or result mutation. Without `--execute` the agent only observes.
+
+See [docs/README.md](docs/README.md) for architecture, the decision playbook and status.

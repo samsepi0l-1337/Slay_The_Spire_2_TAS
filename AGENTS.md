@@ -28,22 +28,20 @@
 
 ## Module Ownership
 
-- `src/sts2_tas/telemetry_schema.py`: `TelemetrySnapshot`, `ValidAction`, `MacroAction`, `MacroActionCommand`, run record validation.
-- `src/sts2_tas/telemetry_client.py`: named pipe/WebSocket transport, reconnect, frame ordering, corrupt-frame rejection.
-- `src/sts2_tas/env.py`: Gymnasium `Sts2Env`, `reset(seed)`, `step(action)`, `action_masks()`.
-- `src/sts2_tas/action_space.py`: deterministic macro-action flatten/unflatten and valid action masks.
-- `src/sts2_tas/executor.py`: dry-run/native macro-action executor with target-window guard and `--execute` gate.
-- `src/sts2_tas/heuristic.py`: combat/reward/map/shop/event/rest baseline policy.
-- `src/sts2_tas/bc.py`: behavioral cloning training and inference.
-- `src/sts2_tas/rl.py`: MaskablePPO training and evaluation.
-- `src/sts2_tas/qstar.py`: Q* search over legal macros, online TD weight updates, and the play loop.
-- `src/sts2_tas/live.py`: live Q* loop over named-pipe/TCP telemetry frames.
-- `src/sts2_tas/jepa.py`: action-conditioned JEPA world model (latent prediction, EMA target) feeding Q* inputs.
-- `src/sts2_tas/curriculum.py`: per-run character rotation, per-character model paths, run/clear stats.
-- `src/sts2_tas/dataset.py`: JSONL first transition logging with SQLite/Parquet-compatible records.
-- `bridge/Sts2TelemetryBridge/`: fixture smoke and TCP `pipe-serve` producer.
-- `bridge/Sts2TasMod/`: Harmony `[ModInitializer]` attach, named pipe `sts2-tas`, snapshot emit, macro command apply.
-- `.github/workflows/windows-exe.yml`: Windows executable workflow for the new CLI surface and bridge smoke fixtures.
+- `src/snapshot.rs`: bridge snapshot contract, action slot validation, frame ordering.
+- `src/encode.rs`: entity tokens and numeric observations (no hand-written card values).
+- `src/model.rs`: tch actor-critic + JEPA network, EMA target encoder, save/load.
+- `src/ppo.rs`: online masked PPO, GAE, JEPA loss, rollout buffer, persistence.
+- `src/outcome.rs`: win/loss reward tracker.
+- `src/curriculum.rs`: character rotation and per-character model directories.
+- `src/transport.rs`: named pipe / TCP transport, command lines.
+- `src/live.rs`: live play loop, status and run logs.
+- `src/cli.rs`: `play` and `smoke` commands.
+- `bridge/Sts2TasMod/`: Harmony mod: snapshots (`SnapshotFactory`, `PlayerState`, `RunFlow`), learnable options
+  (`SelectChoices`, `RoomChoices`, `PotionActions`), command apply (`CommandRunner`), menus (`MenuNav`, `CharacterPick`).
+- `bridge/Sts2TelemetryBridge/`: fixture TCP `pipe-serve` producer.
+- `scripts/windows-play.ps1`, `scripts/windows-watch.ps1`: Windows live session; `scripts/dev-env.sh`: macOS libtorch.
+- `.github/workflows/windows-exe.yml`: Windows fmt, clippy, tests, smoke, bridge fixture build.
 
 ## Project
 
