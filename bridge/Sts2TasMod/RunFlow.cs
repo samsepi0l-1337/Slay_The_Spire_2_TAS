@@ -258,7 +258,7 @@ public static class RunFlow
             GD.Print($"Sts2TasMod map slot={slot} ignored: travel in progress");
             return;
         }
-        _lastTravelMs = Environment.TickCount64;
+        _lastTravelMs = System.Environment.TickCount64;
         _ = NMapScreen.Instance.TravelToMapCoord(points[slot].coord);
         GD.Print($"Sts2TasMod map slot={slot}");
     }
@@ -270,7 +270,7 @@ public static class RunFlow
     private static bool TravelLocked()
     {
         var enabled = NMapScreen.Instance?.GetType().GetProperty("IsTravelEnabled")?.GetValue(NMapScreen.Instance) as bool?;
-        return enabled == false || Environment.TickCount64 - _lastTravelMs < 5000;
+        return enabled == false || System.Environment.TickCount64 - _lastTravelMs < 5000;
     }
 
     private static List<MapPoint> TravelablePoints()
