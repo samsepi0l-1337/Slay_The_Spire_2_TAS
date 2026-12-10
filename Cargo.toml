@@ -1,0 +1,21 @@
+[package]
+name = "sts2-tas"
+version = "0.2.0"
+edition = "2024"
+description = "Slay the Spire 2 single-player local research agent: masked PPO + JEPA trained online from live play."
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tch = { version = "0.27", features = ["download-libtorch"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3

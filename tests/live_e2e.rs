@@ -1,0 +1,291 @@
+mod common;
+
+use std::io::{BufRead, BufReader, Write};
+use std::time::{Duration, Instant};
+
+use common::*;
+use serde_json::{Value, json};
+use sts2_tas::live::{LiveConfig, run, should_command};
+use sts2_tas::ppo::PpoConfig;
+
+fn config(dir: &std::path::Path, characters: &[&str]) -> LiveConfig {
+    LiveConfig {
+        model_dir: dir.to_path_buf(),
+        characters: characters.iter().map(|c| (*c).to_string()).collect(),
+        execute: true,
+        until_clear: true,
+        cooldown: Duration::ZERO,
+        delay: Duration::ZERO,
+        max_steps: 0,
+        ppo: PpoConfig {
+            rollout: 4,
+            epochs: 1,
+            ..PpoConfig::default()
+        },
+        seed: 7,
+    }
+}
+
+/// Two runs: IRONCLAD wins a fight, takes a reward, dies; SILENT clears. Rotation, rewards and online updates.
+fn script() -> Vec<sts2_tas::snapshot::Snapshot> {
+    let reward = screen(
+        "card_reward",
+        "rewards",
+        "reward_choices",
+        json!([{"kind": "card", "id": "INFLAME"}, {"kind": "skip", "id": "SKIP"}]),
+        json!([
+            {"action_type": "choose_reward", "args": {"choice_slot": 0}},
+            {"action_type": "choose_reward", "args": {"choice_slot": 1}}
+        ]),
+    );
+    let rest = screen(
+        "rest",
+        "world",
+        "rest_choices",
+        json!([{"kind": "rest", "id": "HEAL"}, {"kind": "rest", "id": "SMITH"}]),
+        json!([
+            {"action_type": "choose_rest_option", "args": {"choice_slot": 0}},
+            {"action_type": "choose_rest_option", "args": {"choice_slot": 1}},
+            {"action_type": "leave_room", "args": {}}
+        ]),
+    );
+    vec![
+        game_over(),
+        loading(),
+        map(1),
+        combat(),
+        combat(),
+        reward,
+        loading(),
+        rest,
+        game_over(),
+        map(1),
+        combat(),
+        victory(),
+    ]
+}
+
+fn sent(out: &[u8]) -> Vec<Value> {
+    String::from_utf8_lossy(out)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn live_loop_rotates_characters_updates_and_stops_after_all_clear() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut out = Vec::new();
+    let summary = run(
+        script().into_iter(),
+        &mut out,
+        &config(dir.path(), &["IRONCLAD", "SILENT"]),
+    )
+    .unwrap();
+    let lines = sent(&out);
+    let controls: Vec<&Value> = lines
+        .iter()
+        .filter(|l| l.get("character").is_some())
+        .collect();
+    assert_eq!(controls.len(), 3, "start + two rotations: {controls:?}");
+    assert_eq!(controls[1]["character"], "SILENT");
+    assert_eq!(summary.commands, 7);
+    assert_eq!(summary.runs, 2);
+    assert!(!summary.cleared, "IRONCLAD has not cleared yet");
+    assert_eq!(summary.characters["IRONCLAD"].runs, 1);
+    assert_eq!(summary.characters["SILENT"].clears, 1);
+    assert!(summary.updates >= 1);
+    assert!(dir.path().join("ironclad/agent.safetensors").exists());
+    assert!(dir.path().join("silent/meta.json").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("runs.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+    let status: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join("status.json")).unwrap())
+            .unwrap();
+    assert!(status["commands"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn single_model_stops_on_clear_max_steps_and_observe_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut out = Vec::new();
+    let summary = run(
+        vec![map(1), combat(), victory(), map(2)].into_iter(),
+        &mut out,
+        &config(dir.path(), &[]),
+    )
+    .unwrap();
+    assert!(summary.cleared);
+    assert!(summary.current.is_none() && summary.characters.is_empty());
+    assert!(dir.path().join("shared/agent.safetensors").exists());
+    let mut cfg = config(dir.path(), &["DEFECT"]);
+    cfg.execute = false;
+    cfg.max_steps = 2;
+    let mut quiet = Vec::new();
+    let summary = run(
+        vec![map(1), combat(), combat()].into_iter(),
+        &mut quiet,
+        &cfg,
+    )
+    .unwrap();
+    assert_eq!(summary.commands, 2);
+    assert!(quiet.is_empty(), "observe-only sends nothing");
+    assert_eq!(summary.current.as_deref(), Some("DEFECT"));
+    let mut enemy_turn = combat();
+    enemy_turn.valid_actions.clear();
+    let summary = run(
+        vec![enemy_turn, game_over()].into_iter(),
+        &mut Vec::new(),
+        &config(dir.path(), &[]),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            summary.runs,
+            summary.commands,
+            summary.transitions,
+            summary.cleared
+        ),
+        (1, 0, 0, false)
+    );
+}
+
+#[test]
+fn should_command_waits_on_loading_terminal_and_cooldown() {
+    let c = combat();
+    assert!(should_command(&c, None, Duration::from_secs(5)));
+    assert!(!should_command(&loading(), None, Duration::ZERO));
+    assert!(!should_command(&game_over(), None, Duration::ZERO));
+    let mut terminal = combat();
+    terminal.phase = "terminal".into();
+    assert!(!should_command(&terminal, None, Duration::ZERO));
+    let key = (c.screen_id.clone(), c.phase.clone(), c.act, c.floor);
+    assert!(!should_command(
+        &c,
+        Some(&(key.clone(), Instant::now())),
+        Duration::from_secs(5)
+    ));
+    assert!(should_command(
+        &c,
+        Some(&(key, Instant::now())),
+        Duration::ZERO
+    ));
+    assert!(should_command(
+        &map(3),
+        Some(&(("x".into(), "y".into(), 0, 0), Instant::now())),
+        Duration::from_secs(5)
+    ));
+}
+
+/// End to end through the real binary: TCP bridge stand-in streams frames, the agent answers with commands.
+#[test]
+fn binary_plays_over_tcp_and_smoke_runs() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let frames: Vec<String> = [map(1), combat(), victory()]
+        .iter()
+        .enumerate()
+        .map(|(i, s)| frame_line(i as i64 + 1, s))
+        .collect();
+    let server = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(conn.try_clone().unwrap());
+        let mut received = Vec::new();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        received.push(line.clone());
+        for frame in &frames {
+            writeln!(conn, "{frame}").unwrap();
+            if !frame.contains("victory") {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                received.push(line.clone());
+            }
+        }
+        received
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_sts2-tas"))
+        .args([
+            "play",
+            "--transport",
+            &format!("tcp:127.0.0.1:{port}"),
+            "--model-dir",
+        ])
+        .arg(dir.path())
+        .args([
+            "--characters",
+            "regent",
+            "--execute",
+            "--until-clear",
+            "--cooldown",
+            "0",
+            "--delay",
+            "0",
+            "--rollout",
+            "2",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let received = server.join().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&received[0]).unwrap(),
+        json!({"character": "REGENT"})
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&received[1]).unwrap()["action"]["action_type"],
+        "choose_map_node"
+    );
+    let summary: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(summary["characters"]["REGENT"]["clears"], 1);
+    assert_eq!(summary["cleared"], true);
+
+    let smoke = std::process::Command::new(env!("CARGO_BIN_EXE_sts2-tas"))
+        .args(["smoke", "--fixture", FIXTURE])
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&smoke.stdout).unwrap();
+    assert_eq!(report["valid_actions"], 4);
+    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_sts2-tas"))
+        .args(["play", "--characters", "watcher"])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+}
+
+#[test]
+fn cli_play_without_characters_uses_shared_model() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        writeln!(conn, "{}", frame_line(1, &victory())).unwrap();
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let args = [
+        "sts2-tas",
+        "play",
+        "--transport",
+        &format!("tcp:127.0.0.1:{port}"),
+        "--model-dir",
+        dir.path().to_str().unwrap(),
+        "--delay",
+        "0",
+    ];
+    let summary: Value =
+        serde_json::from_str(&sts2_tas::cli::run(args.map(String::from).to_vec()).unwrap())
+            .unwrap();
+    server.join().unwrap();
+    assert_eq!(summary["current"], Value::Null);
+    assert_eq!(summary["commands"], 0);
+}
