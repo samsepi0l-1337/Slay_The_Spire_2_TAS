@@ -221,6 +221,10 @@ public static class RunFlow
 
     private static List<Dictionary<string, object?>> MapChoices()
     {
+        if (TravelLocked())
+        {
+            return [];
+        }
         return TravelablePoints().Select(point => new Dictionary<string, object?>
         {
             ["kind"] = point.PointType.ToString().ToLowerInvariant(),
@@ -249,8 +253,24 @@ public static class RunFlow
         {
             throw new InvalidOperationException("no travelable map node");
         }
+        if (TravelLocked())
+        {
+            GD.Print($"Sts2TasMod map slot={slot} ignored: travel in progress");
+            return;
+        }
+        _lastTravelMs = Environment.TickCount64;
         _ = NMapScreen.Instance.TravelToMapCoord(points[slot].coord);
         GD.Print($"Sts2TasMod map slot={slot}");
+    }
+
+    private static long _lastTravelMs = long.MinValue / 2;
+
+    /// A second TravelToMapCoord while the first room loads builds two combats and kills the turn loop
+    /// ("X must be added to a CombatState"), so travel only when the map allows it and not right after a click.
+    private static bool TravelLocked()
+    {
+        var enabled = NMapScreen.Instance?.GetType().GetProperty("IsTravelEnabled")?.GetValue(NMapScreen.Instance) as bool?;
+        return enabled == false || Environment.TickCount64 - _lastTravelMs < 5000;
     }
 
     private static List<MapPoint> TravelablePoints()
