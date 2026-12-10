@@ -45,9 +45,14 @@ while (-not ([IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*s
 }
 Write-Output "pipe listening"
 
-New-Item -ItemType Directory -Force -Path $ModelDir | Out-Null
-$args = @("play", "--transport", "pipe:sts2-tas", "--model-dir", $ModelDir, "--characters", $Characters, "--cooldown", "1.5", "--delay", "0.5")
-if (-not $ObserveOnly) { $args += "--execute" }
-$agent = Start-Process -FilePath "target\release\sts2-tas.exe" -ArgumentList $args -WorkingDirectory $Repo `
-    -RedirectStandardOutput "$ModelDir\agent.log" -RedirectStandardError "$ModelDir\agent.err" -PassThru -WindowStyle Hidden
-Write-Output ("agent pid=" + $agent.Id + " status=$ModelDir\status.json runs=$ModelDir\runs.jsonl")
+$torchLib = Get-ChildItem "target\release\build" -Recurse -Filter torch_cpu.dll | Where-Object { $_.DirectoryName -like "*\libtorch\lib" } | Select-Object -First 1
+if (-not $torchLib) { throw "libtorch DLLs not found under target\release\build" }
+Copy-Item "$($torchLib.DirectoryName)\*.dll" "target\release" -Force
+
+Write-Output "=== start agent in the console session (survives ssh logout) ==="
+$agent = Join-Path $PSScriptRoot "windows-agent.ps1"
+$observe = if ($ObserveOnly) { " -ObserveOnly" } else { "" }
+$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$agent`" -Characters $Characters -ModelDir $ModelDir$observe"
+schtasks /Create /TN STS2TasAgent /TR $tr /SC ONCE /ST 23:59 /F /IT | Out-Null
+schtasks /Run /TN STS2TasAgent | Out-Null
+Write-Output "agent started: status=$ModelDir\status.json runs=$ModelDir\runs.jsonl log=$ModelDir\agent.err"
