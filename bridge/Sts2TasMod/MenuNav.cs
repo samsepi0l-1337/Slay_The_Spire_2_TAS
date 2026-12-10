@@ -183,7 +183,7 @@ internal static class MenuNav
         {
             menu!.AbandonRun();
             _lastAbandonMs = now;
-            GD.Print("Sts2TasMod abandon run for Ironclad");
+            GD.Print($"Sts2TasMod abandon run for {CharacterPick.Target}");
             return true;
         }
         catch (Exception ex)
@@ -230,14 +230,10 @@ internal static class MenuNav
             _characterSelectClicks = 0;
             return false;
         }
-        if (_characterSelectClicks == 0)
+        if (_characterSelectClicks == 0 && CharacterPick.SelectTarget(screen))
         {
-            if (Nodes.ClickFirstVisible("NCharacterSelectButton"))
-            {
-                _characterSelectClicks = 1;
-                GD.Print("Sts2TasMod Ironclad");
-                return true;
-            }
+            _characterSelectClicks = 1;
+            return true;
         }
         var embark = screen.GetNodeOrNull<Node>("ConfirmButton");
         if (embark is not null && Nodes.Enabled(embark) && Nodes.ClickControl(embark))
@@ -247,7 +243,7 @@ internal static class MenuNav
             return true;
         }
         _characterSelectClicks = 0;
-        return Nodes.ClickFirstVisible("NCharacterSelectButton");
+        return CharacterPick.SelectTarget(screen);
     }
 
     private static bool DeclineTutorials(Node? root)

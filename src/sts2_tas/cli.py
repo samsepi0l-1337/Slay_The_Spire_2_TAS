@@ -9,7 +9,8 @@ from sts2_tas.dataset import JsonlTransitionWriter, TransitionRecord
 from sts2_tas.env import Sts2Env
 from sts2_tas.executor import MacroExecutor
 from sts2_tas.heuristic import choose_action
-from sts2_tas.live import command_sender, connect_transport, frame_stream, run_live
+from sts2_tas.curriculum import parse_characters
+from sts2_tas.live import command_sender, connect_transport, control_sender, frame_stream, run_live
 from sts2_tas.qstar import run_qstar
 from sts2_tas.rl import train_maskable_ppo_smoke
 from sts2_tas.telemetry_schema import MacroAction, TelemetrySnapshot
@@ -103,6 +104,7 @@ def _run_qstar(args: argparse.Namespace) -> dict[str, object]:
 
 
 def _run_live(args: argparse.Namespace) -> dict[str, object]:
+    characters = parse_characters(args.characters) if args.characters else ()
     reader, writer = connect_transport(args.transport)
     try:
         return run_live(
@@ -115,6 +117,8 @@ def _run_live(args: argparse.Namespace) -> dict[str, object]:
             until_clear=args.until_clear,
             command_delay_s=args.command_delay,
             command_cooldown_s=args.command_cooldown,
+            characters=characters,
+            send_control=control_sender(writer, args.execute),
         )
     finally:
         reader.close()
@@ -171,6 +175,7 @@ def _parser() -> argparse.ArgumentParser:
     live.add_argument("--until-clear", action="store_true")
     live.add_argument("--command-delay", type=float, default=0.0)
     live.add_argument("--command-cooldown", type=float, default=0.0)
+    live.add_argument("--characters", default="", help="comma list or 'all'; rotates per run with per-character models")
     live.add_argument("--execute", action="store_true")
     live.set_defaults(func=_run_live)
     return parser

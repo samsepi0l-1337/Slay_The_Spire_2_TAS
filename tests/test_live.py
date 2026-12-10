@@ -191,7 +191,7 @@ def test_is_cleared_detects_act3_boss_victory() -> None:
     act3["phase"] = "terminal"
     act3["valid_actions"] = []
     act3["extras"] = {"reached_act3": True}
-    assert is_cleared(TelemetrySnapshot.from_dict(act3)) is True
+    assert is_cleared(TelemetrySnapshot.from_dict(act3)) is False
 
 
 def test_run_live_until_clear_skips_early_terminal(tmp_path: Path) -> None:

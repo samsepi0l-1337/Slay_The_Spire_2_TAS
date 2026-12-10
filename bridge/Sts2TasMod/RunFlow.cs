@@ -233,7 +233,8 @@ public static class RunFlow
                 ["act3_boss_cleared"] = architect || IsVictory(),
                 ["victory"] = IsVictory(),
                 ["loading"] = loading,
-                ["ui"] = ui
+                ["ui"] = ui,
+                ["character"] = CharacterPick.Current()
             }
         };
     }

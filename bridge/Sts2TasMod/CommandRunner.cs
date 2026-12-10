@@ -15,6 +15,10 @@ public static class CommandRunner
         {
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
+            if (root.TryGetProperty("character", out var character))
+            {
+                CharacterPick.SetTarget(character.GetString());
+            }
             if (!root.TryGetProperty("action", out var action))
             {
                 PipeHub.WriteSnapshot();

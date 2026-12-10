@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterator, TextIO
 
+from sts2_tas.curriculum import CharacterCurriculum, character_control, character_model_path
 from sts2_tas.dataset import JsonlTransitionWriter, TransitionRecord
 from sts2_tas.qstar import DEFAULT_MAX_STEPS, DEFAULT_SEARCH_DEPTH, QStarPolicy
 from sts2_tas.telemetry_client import TelemetryFrameReader
@@ -62,11 +63,7 @@ def _card_score(snapshot: TelemetrySnapshot, action: MacroAction) -> tuple[int, 
 
 def is_cleared(snapshot: TelemetrySnapshot) -> bool:
     extras = snapshot.extras
-    if extras.get("act3_boss_cleared") in {True, 1, "1", "true"}:
-        return True
-    if extras.get("victory") in {True, 1, "1", "true"}:
-        return True
-    return snapshot.act >= 3 and snapshot.phase == "terminal" and bool(extras.get("reached_act3"))
+    return any(extras.get(key) in {True, 1, "1", "true"} for key in ("act3_boss_cleared", "victory"))
 
 
 def reward_between(previous: TelemetrySnapshot, current: TelemetrySnapshot) -> tuple[float, bool]:
@@ -93,8 +90,13 @@ def run_live(
     until_clear: bool = False,
     command_delay_s: float = 0.0,
     command_cooldown_s: float = 0.0,
+    characters: tuple[str, ...] = (),
+    send_control: Callable[[dict[str, str]], None] | None = None,
 ) -> dict[str, Any]:
-    policy = QStarPolicy.load_or_create(model)
+    curriculum = CharacterCurriculum(characters) if characters else None
+    policy_path = _policy_path(model, curriculum)
+    policy = QStarPolicy.load_or_create(policy_path)
+    _announce(curriculum, send_control)
     if until_clear and output.exists():
         output.unlink()
     writer = JsonlTransitionWriter(output)
@@ -131,14 +133,25 @@ def run_live(
                 )
             transitions += 1
             if not until_clear or transitions % 25 == 0:
-                policy.save(model)
-            if is_cleared(snapshot):
+                policy.save(policy_path)
+            if is_cleared(snapshot) and curriculum is None:
                 cleared = True
-                policy.save(model)
+                policy.save(policy_path)
                 break
             if (terminated and not until_clear) or transitions >= max_steps:
-                policy.save(model)
+                policy.save(policy_path)
                 break
+        if curriculum is not None and curriculum.observe(snapshot, is_cleared(snapshot)):
+            policy.save(policy_path)
+            if until_clear and curriculum.all_cleared():
+                cleared = True
+                break
+            policy_path = _policy_path(model, curriculum)
+            policy = QStarPolicy.load_or_create(policy_path)
+            _announce(curriculum, send_control)
+            previous = None
+            chosen = None
+            continue
         if not should_command(snapshot, last_key, last_cmd, cooldown_s=command_cooldown_s):
             if not snapshot.valid_actions:
                 previous = snapshot
@@ -156,13 +169,14 @@ def run_live(
                 time.sleep(command_delay_s)
         previous = snapshot
     if previous is not None and chosen is not None and transitions == 0:
-        policy.save(model)
+        policy.save(policy_path)
     return {
         "algorithm": "qstar-live",
         "transitions": transitions,
         "updates": policy.updates,
         "commands": commands,
-        "model": str(model),
+        "model": str(policy_path),
+        "characters": None if curriculum is None else curriculum.summary(),
         "output": str(output),
         "search_depth": search_depth,
         "cleared": cleared,
@@ -202,6 +216,26 @@ def command_sender(writer: TextIO, execute: bool) -> Callable[[MacroAction], Non
         writer.flush()
 
     return send
+
+
+def control_sender(writer: TextIO, execute: bool) -> Callable[[dict[str, str]], None] | None:
+    if not execute:
+        return None
+
+    def send(control: dict[str, str]) -> None:
+        writer.write(json.dumps(control, sort_keys=True) + "\n")
+        writer.flush()
+
+    return send
+
+
+def _policy_path(model: Path, curriculum: CharacterCurriculum | None) -> Path:
+    return model if curriculum is None else character_model_path(model, curriculum.current)
+
+
+def _announce(curriculum: CharacterCurriculum | None, send_control: Callable[[dict[str, str]], None] | None) -> None:
+    if curriculum is not None and send_control is not None:
+        send_control(character_control(curriculum.current))
 
 
 def _connect_tcp(address: str, timeout_s: float) -> tuple[TextIO, TextIO]:
