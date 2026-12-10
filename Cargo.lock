@@ -1234,8 +1234,6 @@ dependencies = [
 [[package]]
 name = "torch-sys"
 version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1bceb2831b7d9e15d260e380568ea67860e561cede16c1004f0e817b8a504352"
 dependencies = [
  "anyhow",
  "cc",

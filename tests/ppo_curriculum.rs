@@ -44,7 +44,8 @@ fn sample_respects_probabilities() {
     );
 }
 
-fn transitions(n: usize, reward_first: f32) -> Vec<Transition> {
+/// On-policy transitions: `logp` comes from the current policy, as in the live loop.
+fn transitions(n: usize, reward_first: f32, probs: &[f32]) -> Vec<Transition> {
     let s = combat();
     let state = state_obs(&s);
     let options: Vec<_> = s.valid_actions.iter().map(|a| action_obs(&s, a)).collect();
@@ -53,7 +54,7 @@ fn transitions(n: usize, reward_first: f32) -> Vec<Transition> {
             state: state.clone(),
             options: options.clone(),
             chosen: i % 2,
-            logp: (0.25f32).ln(),
+            logp: probs[i % 2].ln(),
             value: 0.0,
             reward: if i % 2 == 0 {
                 reward_first
@@ -89,7 +90,8 @@ fn learner_updates_online_and_shifts_policy_towards_rewarded_option() {
     let before = learner.agent.evaluate(&state, &options).0;
     let mut updates = Vec::new();
     for _ in 0..12 {
-        for t in transitions(8, 1.0) {
+        let probs = learner.agent.evaluate(&state, &options).0;
+        for t in transitions(8, 1.0, &probs) {
             if let Some(stats) = learner.record(t).unwrap() {
                 updates.push(stats);
             }

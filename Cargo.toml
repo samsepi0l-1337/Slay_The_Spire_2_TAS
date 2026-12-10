@@ -19,3 +19,8 @@ tempfile = "3"
 
 [profile.release]
 opt-level = 3
+
+# torch-sys 0.27 compiles libtch with /std:c++20, where MSVC parses a leading `module` as a module declaration.
+# The vendored copy only renames that C typedef to `tch_module` (C ABI unchanged).
+[patch.crates-io]
+torch-sys = { path = "vendor/torch-sys" }
