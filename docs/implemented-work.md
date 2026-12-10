@@ -22,8 +22,18 @@
       reward buttons + proceed, rest options, shop purchases, treasure chest/relics, potion use/discard, `leave_room`.
 - [x] Clear detection limited to `victory` / `act3_boss_cleared`.
 
-## Not yet verified on the live game
+## Verified on the live game (Windows, v0.111.1)
 
-- [ ] New bridge options exercised end to end in a live session (shop purchase, treasure relic, deck-select pick, potions).
+- [x] Agent runs from `scripts/windows-play.ps1`, updates weights online (`models/ironclad/meta.json`: 3 updates, 340 transitions).
+- [x] Run end → `runs.jsonl` entry → character rotation (IRONCLAD death floor 3 → SILENT embark).
+- [x] Card reward pick (`select card 0 BLOOD_WALL`), reward buttons + proceed, Neow deck select, map node choice, potion use.
+- [x] Fixed live stalls: duplicate map travel (two combats, `X must be added to a CombatState`), Headbutt-style in-combat
+      selection, Neow `NChooseACardSelectionScreen` not recognised.
+
+## Not yet verified / known issues
+
+- [ ] Shop purchase, treasure relic, rest option choice, potion discard in a live session.
 - [ ] Any character clearing Act 3.
-- [ ] Regent combat stall seen once with the old loop: `DEFEND_REGENT must be added to a CombatState before adding it to this pile`.
+- [ ] `use_potion` can be resent for the same potion before the game marks it queued (wasted commands).
+- [ ] Occasional game error `Tried to sync reward for local player, but they are not currently viewing any reward set`
+      after a reward click right before map travel.
