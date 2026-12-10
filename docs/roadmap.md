@@ -33,6 +33,8 @@
 - [x] Add policy evaluation summaries with fixture accuracy metrics.
 - [x] Add Q* play loop that searches legal macros, executes the chosen action, and updates Q weights online.
 - [x] Add Harmony `[ModInitializer]` telemetry mod, named-pipe/TCP transport, and `run-live`.
+- [x] Add JEPA latent world model alongside Q* and a per-character curriculum (`--characters all`).
+- Use the JEPA predictor for latent multi-step Q* lookahead outside combat (currently Q* search simulates combat only).
 - Add richer entity encoders for cards, enemies, relics, and map choices.
 - Add parallel env collection once one local bridge loop is stable.
 - Add transformer policy experiments for larger card/relic/action spaces.

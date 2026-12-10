@@ -11,6 +11,7 @@ uv run --extra dev python -m sts2_tas.cli run-live `
     --search-depth 2 `
     --max-steps 1000000 `
     --until-clear `
+    --characters all `
     --command-delay 0.5 `
     --command-cooldown 1.5 `
     --execute

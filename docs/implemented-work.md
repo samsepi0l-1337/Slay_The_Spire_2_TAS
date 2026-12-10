@@ -56,6 +56,11 @@ Not present:
 - [x] Combat `NPlayerHand.IsInCardSelection` (Armaments) Presses a holder then `%SelectModeConfirmButton`.
 - [x] Rest site awaits `ChooseLocalOption` then `AfterSelectingOption` before Proceed.
 - [x] Card reward `choose_reward` slot 1 clicks skip (넘어가기).
+- [x] `jepa.py`: action-conditioned JEPA (EMA target, latent MSE) trained on every live transition; its latent feeds Q* inputs.
+- [x] `curriculum.py` + `run-live --characters all`: per-run rotation over IRONCLAD, SILENT, DEFECT, REGENT, NECROBINDER with per-character models and stats.
+- [x] Bridge `CharacterPick`: pipe `{"character": X}` selects that `NCharacterSelectButton`; snapshots report `extras.character`.
+- [x] `is_cleared` counts only `victory`/`act3_boss_cleared`; combat `act3_boss_cleared` no longer fires on any act-3 combat end.
+- [ ] Per-character clear proven on the live game (not yet observed).
 - [x] `dataset.py`: JSONL first, SQLite/Parquet compatible transition records.
 
 ## Target Bridge Surface

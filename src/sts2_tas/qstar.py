@@ -10,7 +10,8 @@ import torch
 from sts2_tas.dataset import JsonlTransitionWriter
 from sts2_tas.env import Sts2Env
 from sts2_tas.executor import MacroExecutor
-from sts2_tas.qstar_features import FEATURE_DIM, FEATURE_VERSION, HIDDEN_SIZE, feature_vector
+from sts2_tas.jepa import Jepa
+from sts2_tas.qstar_features import FEATURE_DIM, FEATURE_VERSION, HIDDEN_SIZE, LATENT_DIM, feature_vector
 from sts2_tas.telemetry_schema import MacroAction, TelemetrySnapshot
 
 DEFAULT_GAMMA = 0.95
@@ -39,7 +40,8 @@ class QStarPolicy:
         self.gamma = gamma
         self.alpha = alpha
         self.updates = updates
-        self.model = _QNetwork(FEATURE_DIM)
+        self.model = _QNetwork(FEATURE_DIM + LATENT_DIM)
+        self.jepa = Jepa(lr=alpha)
         self._optimizer = torch.optim.SGD(self.model.parameters(), lr=alpha)
 
     @classmethod
@@ -60,6 +62,10 @@ class QStarPolicy:
             policy.model.load_state_dict(state)
         except RuntimeError:
             policy.updates = 0
+        try:
+            policy.jepa.load_state_dict(artifact["jepa_state"])
+        except (KeyError, RuntimeError):
+            policy.jepa = Jepa(lr=policy.alpha)
         policy._optimizer = torch.optim.SGD(policy.model.parameters(), lr=policy.alpha)
         return policy
 
@@ -77,17 +83,25 @@ class QStarPolicy:
             "feature_dim": FEATURE_DIM,
             "feature_version": FEATURE_VERSION,
             "hidden_size": HIDDEN_SIZE,
+            "latent_dim": LATENT_DIM,
             "model_state": self.model.state_dict(),
+            "jepa_state": self.jepa.state_dict(),
         }
         if path.suffix == ".json":
-            encoded = {**artifact, "model_state": {key: value.tolist() for key, value in artifact["model_state"].items()}}
+            encoded = {
+                **artifact,
+                "model_state": _to_lists(artifact["model_state"]),
+                "jepa_state": {
+                    key: value if key == "updates" else _to_lists(value) for key, value in artifact["jepa_state"].items()
+                },
+            }
             path.write_text(json.dumps(encoded, sort_keys=True))
             return
         torch.save(artifact, path)
 
     def q_value(self, snapshot: TelemetrySnapshot, action: MacroAction) -> float:
         with torch.no_grad():
-            return float(self.model(_feature_tensor(snapshot, action)).item())
+            return float(self.model(self._input(snapshot, action)).item())
 
     def select(self, snapshot: TelemetrySnapshot, search_depth: int = DEFAULT_SEARCH_DEPTH) -> MacroAction:
         legal = snapshot.valid_actions
@@ -103,7 +117,7 @@ class QStarPolicy:
         next_snapshot: TelemetrySnapshot,
         terminated: bool,
     ) -> float:
-        predicted = self.model(_feature_tensor(snapshot, action)).squeeze()
+        predicted = self.model(self._input(snapshot, action)).squeeze()
         with torch.no_grad():
             target_value = reward
             if not terminated and next_snapshot.valid_actions:
@@ -114,7 +128,12 @@ class QStarPolicy:
         loss.backward()
         self._optimizer.step()
         self.updates += 1
+        self.jepa.update(snapshot, action, next_snapshot)
         return float(loss.item())
+
+    def _input(self, snapshot: TelemetrySnapshot, action: MacroAction) -> torch.Tensor:
+        features = torch.tensor(feature_vector(snapshot, action), dtype=torch.float32)
+        return torch.cat([features, self.jepa.embed(snapshot)])
 
     def qstar(self, snapshot: TelemetrySnapshot, action: MacroAction, depth: int) -> float:
         if depth <= 0:
@@ -181,8 +200,8 @@ def _emit(executor: MacroExecutor, action: MacroAction) -> None:
     executor.plan(action)
 
 
-def _feature_tensor(snapshot: TelemetrySnapshot, action: MacroAction) -> torch.Tensor:
-    return torch.tensor(feature_vector(snapshot, action), dtype=torch.float32)
+def _to_lists(state: dict[str, torch.Tensor]) -> dict[str, Any]:
+    return {key: value.tolist() for key, value in state.items()}
 
 
 def _read_artifact(path: Path) -> dict[str, Any]:

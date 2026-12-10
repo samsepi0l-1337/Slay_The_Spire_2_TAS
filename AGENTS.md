@@ -38,6 +38,8 @@
 - `src/sts2_tas/rl.py`: MaskablePPO training and evaluation.
 - `src/sts2_tas/qstar.py`: Q* search over legal macros, online TD weight updates, and the play loop.
 - `src/sts2_tas/live.py`: live Q* loop over named-pipe/TCP telemetry frames.
+- `src/sts2_tas/jepa.py`: action-conditioned JEPA world model (latent prediction, EMA target) feeding Q* inputs.
+- `src/sts2_tas/curriculum.py`: per-run character rotation, per-character model paths, run/clear stats.
 - `src/sts2_tas/dataset.py`: JSONL first transition logging with SQLite/Parquet-compatible records.
 - `bridge/Sts2TelemetryBridge/`: fixture smoke and TCP `pipe-serve` producer.
 - `bridge/Sts2TasMod/`: Harmony `[ModInitializer]` attach, named pipe `sts2-tas`, snapshot emit, macro command apply.

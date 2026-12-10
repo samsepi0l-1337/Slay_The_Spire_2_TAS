@@ -114,6 +114,8 @@ The executor converts macro actions to guarded input sequences using current tar
 3. Apply the action, write a JSONL transition, and take a TD update `Q(s,a) <- r + γ max_a' Q(s',a')`.
 4. Persist weights after every episode so later runs continue from the updated model.
 
+Q* input is `feature_vector(s, a)` (state block then action block) concatenated with a JEPA latent `embed(s)`. `jepa.py` trains an action-conditioned JEPA online: online encoder `f(s)`, predictor `g(f(s), a)`, and an EMA target encoder `f̄(s')`; the loss is latent MSE `||g(f(s), a) - sg(f̄(s'))||²`, so the world model learns from every transition (combat TD transitions and UI/map/event transitions) without reconstructing snapshots. Artifacts store `jepa_state`; artifacts without it or with mismatched shapes restart JEPA. `run-live --characters all|LIST` keeps one artifact per character (`<model>-<character>.json`), sends `{"character": X}` over the pipe so the mod picks that button on the next character-select screen, rotates after each finished run (`extras.ui == game_over` or clear), and reports per-character runs, clears, best floor, and best act. Snapshots carry `extras.character` from `RunState.Players[0].Character.Id.Entry`.
+
 `run-qstar` remains the fixture/env trainer. `run-live` is the Harmony/pipe loop. Combat env still discards played cards, rebuilds energy-gated valid actions, and redraws on `end_turn` so Q* search has a local model. Live TD updates run only on combat/terminal frames so menu/Neow overlays cannot zero-out Q*. Empty-enemy UI overlays are not terminal. Q* features are scaled to STS2 wiki values (Ironclad 80 HP, energy 3, draw 5, 3 acts, A10) with a two-layer net; mismatched saved weights reset so the policy can re-learn.
 
 ## Logging

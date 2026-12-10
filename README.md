@@ -8,7 +8,7 @@ The current checkout has the first runnable fixture-based automation and learnin
 
 Present files:
 
-- `src/sts2_tas/`: telemetry schema/client, Gymnasium-style env adapter, action masks, dry-run executor, heuristic policy, torch BC/PPO-smoke training, Q* play with online weight updates, dataset logging, and CLI.
+- `src/sts2_tas/`: telemetry schema/client, Gymnasium-style env adapter, action masks, dry-run executor, heuristic policy, torch BC/PPO-smoke training, Q* play with online weight updates, a JEPA latent world model feeding Q*, a per-character curriculum, dataset logging, and CLI.
 - `tests/`: regression tests for schema, action space, env, executor, heuristic, dataset, ML, and CLI.
 - `data/fixtures/`: fixture telemetry and ML smoke records.
 - `bridge/Sts2TelemetryBridge/`: minimal .NET bridge project skeleton for fixture smoke.
@@ -51,6 +51,7 @@ Implemented commands:
 - `run-local --snapshot data/fixtures/telemetry-combat.json --episodes 1 --output /tmp/run.jsonl`
 - `run-qstar --snapshot data/fixtures/telemetry-combat.json --model /tmp/qstar.json --output /tmp/qstar.jsonl --episodes 2`
 - `run-live --transport tcp:127.0.0.1:28771 --model /tmp/qstar.json --output /tmp/live.jsonl --execute`
+- `run-live --transport pipe:sts2-tas --model models/qstar-live.json --output models/one-run.jsonl --until-clear --characters all --execute` (one model per character: `models/qstar-live-<character>.json`)
 
 Retired command families are historical compatibility names. If old source or tests are restored, treat these as debt to remove or replace: `tas-probe`, `tas-record`, `tas-replay`, `tas-verify`, `tas-search`, OCR-first `live-step`, and OCR-first `live-learn-loop`.
 

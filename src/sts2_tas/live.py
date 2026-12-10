@@ -113,6 +113,8 @@ def run_live(
             reward, terminated = reward_between(previous, snapshot)
             if previous.phase == "combat" or snapshot.phase == "combat" or snapshot.phase == "terminal":
                 policy.update(previous, chosen, reward, snapshot, terminated)
+            else:
+                policy.jepa.update(previous, chosen, snapshot)
             if not until_clear or transitions % 25 == 0:
                 writer.append(
                     TransitionRecord(
@@ -174,6 +176,7 @@ def run_live(
         "algorithm": "qstar-live",
         "transitions": transitions,
         "updates": policy.updates,
+        "jepa_updates": policy.jepa.updates,
         "commands": commands,
         "model": str(policy_path),
         "characters": None if curriculum is None else curriculum.summary(),

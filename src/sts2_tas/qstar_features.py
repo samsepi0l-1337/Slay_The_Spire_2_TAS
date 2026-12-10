@@ -70,8 +70,11 @@ FEATURE_NAMES = (
 )
 
 FEATURE_DIM = len(FEATURE_NAMES)
-FEATURE_VERSION = 2
+STATE_DIM = FEATURE_NAMES.index(f"phase_{PHASES[-1]}") + 1
+ACTION_DIM = FEATURE_DIM - STATE_DIM
+FEATURE_VERSION = 3
 HIDDEN_SIZE = 32
+LATENT_DIM = 16
 
 
 def feature_index(name: str) -> int:
@@ -79,6 +82,35 @@ def feature_index(name: str) -> int:
 
 
 def feature_vector(snapshot: TelemetrySnapshot, action: MacroAction) -> list[float]:
+    return state_vector(snapshot) + action_vector(snapshot, action)
+
+
+def state_vector(snapshot: TelemetrySnapshot) -> list[float]:
+    player = snapshot.player
+    enemies = snapshot.enemies
+    return [
+        int(player.get("hp", 0)) / IRONCLAD_MAX_HP,
+        float(player.get("max_hp", 0)) / IRONCLAD_MAX_HP,
+        int(player.get("energy", 0)) / ENERGY_CAP,
+        int((player.get("resources") or {}).get("stars", 0)) / STAR_CAP,
+        float(player.get("block", 0)) / BLOCK_CAP,
+        float(player.get("gold", 0)) / GOLD_CAP,
+        float(snapshot.floor) / FLOOR_CAP,
+        float(snapshot.act) / ACT_CAP,
+        float(sum(int(enemy.get("hp", 0)) for enemy in enemies)) / ENEMY_HP_CAP,
+        float(sum(int(enemy.get("block", 0)) for enemy in enemies)) / BLOCK_CAP,
+        float(len(enemies)) / 5.0,
+        float(len(snapshot.hand)) / HAND_CAP,
+        float(len(snapshot.draw_pile)) / PILE_CAP,
+        float(len(snapshot.discard_pile)) / PILE_CAP,
+        float(len(snapshot.relics)) / RELIC_CAP,
+        float(len(snapshot.potions)) / POTION_CAP,
+        float(int(snapshot.extras.get("ascension", 0))) / ASCENSION_CAP,
+        *[1.0 if snapshot.phase == phase else 0.0 for phase in PHASES],
+    ]
+
+
+def action_vector(snapshot: TelemetrySnapshot, action: MacroAction) -> list[float]:
     player = snapshot.player
     enemies = snapshot.enemies
     card = _card(snapshot, action)
@@ -88,7 +120,6 @@ def feature_vector(snapshot: TelemetrySnapshot, action: MacroAction) -> list[flo
     max_hp = max(int(player.get("max_hp", IRONCLAD_MAX_HP)), 1)
     hp = int(player.get("hp", 0))
     energy = int(player.get("energy", 0))
-    stars = int((player.get("resources") or {}).get("stars", 0))
     target_slot = action.args.get("target_slot")
     lethal = 0.0
     intent_attack = 0.0
@@ -103,26 +134,7 @@ def feature_vector(snapshot: TelemetrySnapshot, action: MacroAction) -> list[flo
     elif enemies:
         intent_attack = 1.0 if str(enemies[0].get("intent", "")).lower() == "attack" else 0.0
     card_type = str(card.get("type", "")).lower()
-    extras = snapshot.extras
-    values = [
-        hp / IRONCLAD_MAX_HP,
-        float(player.get("max_hp", 0)) / IRONCLAD_MAX_HP,
-        energy / ENERGY_CAP,
-        stars / STAR_CAP,
-        float(player.get("block", 0)) / BLOCK_CAP,
-        float(player.get("gold", 0)) / GOLD_CAP,
-        float(snapshot.floor) / FLOOR_CAP,
-        float(snapshot.act) / ACT_CAP,
-        float(sum(int(enemy.get("hp", 0)) for enemy in enemies)) / ENEMY_HP_CAP,
-        float(sum(int(enemy.get("block", 0)) for enemy in enemies)) / BLOCK_CAP,
-        float(len(enemies)) / 5.0,
-        float(len(snapshot.hand)) / HAND_CAP,
-        float(len(snapshot.draw_pile)) / PILE_CAP,
-        float(len(snapshot.discard_pile)) / PILE_CAP,
-        float(len(snapshot.relics)) / RELIC_CAP,
-        float(len(snapshot.potions)) / POTION_CAP,
-        float(int(extras.get("ascension", 0))) / ASCENSION_CAP,
-        *[1.0 if snapshot.phase == phase else 0.0 for phase in PHASES],
+    return [
         *[1.0 if action.action_type == action_type else 0.0 for action_type in ACTION_TYPES],
         float(action.args.get("hand_slot", 0)) / HAND_CAP,
         float(action.args.get("target_slot", 0)) / 5.0,
@@ -139,7 +151,6 @@ def feature_vector(snapshot: TelemetrySnapshot, action: MacroAction) -> list[flo
         1.0 if str(card.get("id", "")).upper() in SELF_HP_IDS else 0.0,
         intent_attack,
     ]
-    return values
 
 
 def _card(snapshot: TelemetrySnapshot, action: MacroAction) -> dict[str, Any]:
