@@ -152,7 +152,7 @@ internal static class OverlayClicks
 
     private static bool IsSelectOverlay(string name)
     {
-        return SelectScreens.Contains(name) || name.Contains("SelectScreen", StringComparison.Ordinal);
+        return SelectScreens.Contains(name) || name.Contains("Select", StringComparison.Ordinal);
     }
 
     private static bool IsGridSelect(string? name)
