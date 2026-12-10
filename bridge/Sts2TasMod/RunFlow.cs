@@ -16,41 +16,42 @@ public static class RunFlow
         try
         {
             var run = RunManager.Instance?.DebugOnlyGetState();
-            var act = (SnapshotFactory.ReadIntPublic(run, "CurrentActIndex") ?? 0) + 1;
-            var floor = SnapshotFactory.ReadIntPublic(run, "ActFloor", "TotalFloor") ?? 0;
+            var act = (run?.CurrentActIndex ?? 0) + 1;
+            var floor = run?.ActFloor ?? 0;
             var architect = IsArchitect(run);
             if (IsLoading())
             {
-                return Overlay("menu", act, floor, architect, Array.Empty<object>(), Array.Empty<object>(), [], "loading", true);
+                return Frame("menu", act, floor, architect, "loading", [], loading: true);
             }
-            var rewards = EventReward.RewardActions();
-            if (rewards.Count > 0)
+            if (OverlayClicks.HasRewardUi())
             {
-                return Overlay("card_reward", act, floor, architect, Array.Empty<object>(), rewards, rewards, "rewards");
+                var choices = SelectChoices.Capture(OverlayClicks.AwaitingConfirm);
+                var actions = choices.Select((_, i) => SnapshotFactory.Act("choose_reward", ("choice_slot", i))).ToList();
+                return Frame("card_reward", act, floor, architect, "rewards", actions, "reward_choices", choices);
             }
-            var map = MapActions();
+            var map = MapChoices();
             if (map.Count > 0 || MapIsOpen())
             {
-                return Overlay("map", act, floor, architect, map, Array.Empty<object>(), map, "map");
+                var actions = map.Select((_, i) => SnapshotFactory.Act("choose_map_node", ("node_slot", i))).ToList();
+                return Frame("map", act, floor, architect, "map", actions, "map_choices", map);
             }
-            if (ScreenAdvance.InWorldRoom())
+            if (RoomChoices.Capture() is RoomChoices.World world)
             {
-                return Overlay(ScreenAdvance.WorldPhase(), act, floor, architect, Array.Empty<object>(), Array.Empty<object>(), MenuActions(), "world");
+                var key = world.Phase switch { "rest" => "rest_choices", "shop" => "shop_choices", _ => "reward_choices" };
+                return Frame(world.Phase, act, floor, architect, "world", world.Actions, key, world.Choices);
             }
             var eventActions = EventReward.EventActions();
             if (eventActions.Count > 0)
             {
-                return Overlay("event", act, floor, architect, Array.Empty<object>(), Array.Empty<object>(), eventActions, "event");
+                return Frame("event", act, floor, architect, "event", eventActions, "event_choices", eventActions);
             }
-            var ui = DetectUi();
-            var events = architect ? [] : MenuActions();
-            var phase = architect ? "terminal" : "event";
-            return Overlay(phase, act, floor, architect, Array.Empty<object>(), Array.Empty<object>(), events, ui);
+            var menu = architect ? [] : MenuActions();
+            return Frame(architect ? "terminal" : "event", act, floor, architect, DetectUi(), menu, "event_choices", menu);
         }
         catch (Exception ex)
         {
             GD.PrintErr($"Sts2TasMod OutOfCombat failed: {ex}");
-            return Overlay("menu", 1, 0, false, Array.Empty<object>(), Array.Empty<object>(), [], "loading", true);
+            return Frame("menu", 1, 0, false, "loading", [], loading: true);
         }
     }
 
@@ -79,6 +80,10 @@ public static class RunFlow
             }
             return;
         }
+        if (ScreenAdvance.TryWorld(actionType, slot))
+        {
+            return;
+        }
         if (InEventRoom())
         {
             EventReward.ChooseEvent(slot ?? 0);
@@ -92,10 +97,6 @@ public static class RunFlow
         if (actionType == "choose_reward")
         {
             OverlayClicks.ClaimRewards(slot);
-            return;
-        }
-        if (ScreenAdvance.TryWorld())
-        {
             return;
         }
         MenuNav.ClickMenu();
@@ -178,80 +179,49 @@ public static class RunFlow
         return "unknown";
     }
 
-    private static Dictionary<string, object?> Overlay(
+    private static Dictionary<string, object?> Frame(
         string phase,
         int act,
         int floor,
         bool architect,
-        object mapChoices,
-        object rewardChoices,
-        List<Dictionary<string, object?>> actions,
         string ui,
+        List<Dictionary<string, object?>> actions,
+        string choiceKey = "event_choices",
+        object? choices = null,
         bool loading = false
     )
     {
+        var player = PlayerState.LocalPlayer();
         if (loading)
         {
             actions = [];
             phase = "menu";
-            ui = "loading";
         }
-        return new Dictionary<string, object?>
+        else if (phase != "terminal")
         {
-            ["game_version"] = "v0.107.1",
-            ["mod_version"] = ModEntry.ModVersion,
-            ["schema_version"] = 1,
-            ["seed"] = "live",
-            ["timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            ["phase"] = architect ? "terminal" : phase,
-            ["floor"] = floor,
-            ["act"] = act,
-            ["screen_id"] = architect ? "architect" : loading ? "loading" : phase,
-            ["player"] = new Dictionary<string, object?>
-            {
-                ["hp"] = 1, ["max_hp"] = 1, ["energy"] = 0, ["block"] = 0, ["gold"] = 0,
-                ["powers"] = Array.Empty<object>(), ["resources"] = new Dictionary<string, object?>()
-            },
-            ["hand"] = Array.Empty<object>(),
-            ["draw_pile"] = Array.Empty<object>(),
-            ["discard_pile"] = Array.Empty<object>(),
-            ["exhaust_pile"] = Array.Empty<object>(),
-            ["enemies"] = Array.Empty<object>(),
-            ["relics"] = Array.Empty<object>(),
-            ["potions"] = Array.Empty<object>(),
-            ["map_choices"] = mapChoices,
-            ["reward_choices"] = rewardChoices,
-            ["shop_choices"] = Array.Empty<object>(),
-            ["event_choices"] = actions,
-            ["rest_choices"] = Array.Empty<object>(),
-            ["valid_actions"] = actions,
-            ["extras"] = new Dictionary<string, object?>
-            {
-                ["game_version"] = "v0.107.1",
-                ["architect"] = architect,
-                ["reached_act3"] = act >= 3,
-                ["act3_boss_cleared"] = architect || IsVictory(),
-                ["victory"] = IsVictory(),
-                ["loading"] = loading,
-                ["ui"] = ui,
-                ["character"] = CharacterPick.Current()
-            }
-        };
+            actions.AddRange(PotionActions.Discards(player));
+        }
+        var frame = SnapshotFactory.Base(architect ? "terminal" : phase, act, floor, architect ? "architect" : loading ? "loading" : phase, player);
+        frame[choiceKey] = choices ?? Array.Empty<object>();
+        frame["valid_actions"] = actions;
+        var extras = (Dictionary<string, object?>)frame["extras"]!;
+        extras["architect"] = architect;
+        extras["act3_boss_cleared"] = architect || IsVictory();
+        extras["victory"] = IsVictory();
+        extras["loading"] = loading;
+        extras["ui"] = loading ? "loading" : ui;
+        return frame;
     }
 
-    private static List<Dictionary<string, object?>> MapActions()
+    private static List<Dictionary<string, object?>> MapChoices()
     {
-        var coords = TravelableCoords();
-        var actions = new List<Dictionary<string, object?>>();
-        for (var slot = 0; slot < coords.Count; slot++)
+        return TravelablePoints().Select(point => new Dictionary<string, object?>
         {
-            actions.Add(new Dictionary<string, object?>
-            {
-                ["action_type"] = "choose_map_node",
-                ["args"] = new Dictionary<string, int> { ["node_slot"] = slot }
-            });
-        }
-        return actions;
+            ["kind"] = point.PointType.ToString().ToLowerInvariant(),
+            ["id"] = point.PointType.ToString().ToUpperInvariant(),
+            ["row"] = point.coord.row,
+            ["col"] = point.coord.col
+        }).ToList();
     }
 
     private static List<Dictionary<string, object?>> MenuActions()
@@ -268,18 +238,18 @@ public static class RunFlow
 
     private static void ChooseMap(int slot)
     {
-        var coords = TravelableCoords();
-        if (NMapScreen.Instance is null || coords.Count == 0 || slot < 0 || slot >= coords.Count)
+        var points = TravelablePoints();
+        if (NMapScreen.Instance is null || points.Count == 0 || slot < 0 || slot >= points.Count)
         {
             throw new InvalidOperationException("no travelable map node");
         }
-        _ = NMapScreen.Instance.TravelToMapCoord(coords[slot]);
+        _ = NMapScreen.Instance.TravelToMapCoord(points[slot].coord);
         GD.Print($"Sts2TasMod map slot={slot}");
     }
 
-    private static List<MapCoord> TravelableCoords()
+    private static List<MapPoint> TravelablePoints()
     {
-        var result = new List<MapCoord>();
+        var result = new List<MapPoint>();
         NMapScreen? map;
         try
         {
@@ -301,9 +271,9 @@ public static class RunFlow
         foreach (DictionaryEntry entry in dict)
         {
             var state = entry.Value?.GetType().GetProperty("State")?.GetValue(entry.Value)?.ToString();
-            if (state == "Travelable" && entry.Key is MapCoord coord)
+            if (state == "Travelable" && entry.Value is NMapPoint node)
             {
-                result.Add(coord);
+                result.Add(node.Point);
             }
         }
         return result;

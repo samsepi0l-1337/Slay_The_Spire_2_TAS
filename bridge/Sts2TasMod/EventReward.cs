@@ -43,27 +43,6 @@ internal static class EventReward
         return actions;
     }
 
-    internal static List<Dictionary<string, object?>> RewardActions()
-    {
-        if (!OverlayClicks.HasRewardUi())
-        {
-            return [];
-        }
-        return
-        [
-            new Dictionary<string, object?>
-            {
-                ["action_type"] = "choose_reward",
-                ["args"] = new Dictionary<string, int> { ["choice_slot"] = 0 }
-            },
-            new Dictionary<string, object?>
-            {
-                ["action_type"] = "choose_reward",
-                ["args"] = new Dictionary<string, int> { ["choice_slot"] = 1 }
-            }
-        ];
-    }
-
     internal static void ChooseEvent(int slot)
     {
         var room = NEventRoom.Instance;
