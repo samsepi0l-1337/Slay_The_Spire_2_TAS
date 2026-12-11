@@ -48,5 +48,8 @@
   - DEFECT/REGENT/NECROBINDER runs embarked as IRONCLAD (`Embarking IRONCLAD` logged before `character DEFECT`): the
     select flag survived the previous embark → `MenuNav` selects per screen visit and target before embarking.
     Runs that still differ are learned as the played character (`Curriculum::retarget`, request kept in rotation).
+  - In-combat pile select (`NCombatPileCardSelectScreen`) toggled one card for 10 min → `confirm` choice; agent stops
+    learning after 50 identical decisions (`STALL_LIMIT`, Rust, tested).
+  - Shop potions offered with full slots (bought nothing twice) → only with a free slot.
   - Rest site offered `leave_room` before any option, which actually ran HEAL → options until proceed unlocks, then only
     `leave_room`.

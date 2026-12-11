@@ -53,6 +53,8 @@ double counted.
 ## 5. Live loop and curriculum (`src/live.rs`, `src/curriculum.rs`)
 
 Commands are sent only on decision frames (not loading/menu/terminal) with a cooldown for repeated identical screens.
+After 50 identical consecutive decision frames the game is treated as stuck: commands continue, but those transitions
+are not learned (`stalled` in `status.json`).
 `--characters all` rotates IRONCLAD → SILENT → DEFECT → REGENT → NECROBINDER after every finished run, each with its own
 model directory. If the game plays a different character (a locked request falls back to IRONCLAD), the run is
 learned and counted under the played character; the request stays in the rotation and is retried; `--until-clear` stops once every requested character has cleared. `models/status.json` and

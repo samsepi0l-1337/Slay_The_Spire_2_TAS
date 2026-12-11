@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use serde_json::{Value, json};
-use sts2_tas::live::{LiveConfig, run, should_command};
+use sts2_tas::live::{LiveConfig, STALL_LIMIT, run, should_command};
 use sts2_tas::ppo::PpoConfig;
 
 fn config(dir: &std::path::Path, characters: &[&str]) -> LiveConfig {
@@ -180,6 +180,19 @@ fn locked_character_falls_back_to_the_played_one() {
         Some("DEFECT"),
         "rotation wraps back to DEFECT"
     );
+}
+
+/// A screen that ignores commands: after STALL_LIMIT identical decisions the loop keeps sending but stops learning.
+#[test]
+fn stalled_screen_is_not_learned_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(dir.path(), &["IRONCLAD"]);
+    cfg.ppo.rollout = 1000;
+    let frames = std::iter::repeat_n(combat(), STALL_LIMIT as usize + 10);
+    let summary = run(frames, &mut Vec::new(), &cfg).unwrap();
+    assert_eq!(summary.commands, u64::from(STALL_LIMIT) + 10);
+    assert_eq!(summary.stalled, 10);
+    assert_eq!(summary.transitions, u64::from(STALL_LIMIT) - 1);
 }
 
 #[test]

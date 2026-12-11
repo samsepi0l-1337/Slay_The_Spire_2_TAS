@@ -36,6 +36,8 @@ pub struct LiveConfig {
 #[derive(Debug, Default, Serialize)]
 pub struct Summary {
     pub commands: u64,
+    /// Decisions not learned from because the game stopped reacting (see `STALL_LIMIT`).
+    pub stalled: u64,
     pub transitions: u64,
     pub updates: u64,
     pub runs: u64,
@@ -52,6 +54,10 @@ struct Pending {
 }
 
 type Key = (String, String, i64, i64);
+
+/// Identical consecutive decision frames after which the game is treated as stuck (live: a toggle-select screen
+/// repeated the same press for 10 minutes); commands continue but those transitions are not learned.
+pub const STALL_LIMIT: u32 = 50;
 
 fn decision_key(s: &Snapshot) -> Key {
     (s.screen_id.clone(), s.phase.clone(), s.act, s.floor)
@@ -82,6 +88,8 @@ pub fn run(
     let mut pending: Option<Pending> = None;
     let mut last: Option<(Key, Instant)> = None;
     let mut summary = Summary::default();
+    let mut previous: Option<Snapshot> = None;
+    let mut repeats = 0u32;
     for snapshot in frames {
         let outcome = tracker.observe(&snapshot);
         if let Some(p) = pending.as_mut() {
@@ -135,10 +143,25 @@ pub fn run(
             .iter()
             .map(|a| action_obs(&snapshot, a))
             .collect();
-        if let Some(p) = pending.take() {
+        repeats = if previous.as_ref() == Some(&snapshot) {
+            repeats + 1
+        } else {
+            0
+        };
+        let stalled = repeats >= STALL_LIMIT;
+        if repeats == STALL_LIMIT {
+            eprintln!(
+                "stalled on {} after {STALL_LIMIT} identical decisions; not learning from it",
+                snapshot.screen_id
+            );
+        }
+        if let Some(p) = pending.take()
+            && !stalled
+        {
             summary.transitions += 1;
             learner.record(transition(p, false, state.clone()))?;
         }
+        summary.stalled += u64::from(stalled);
         let decision = learner.act(&state, &options, &mut rng);
         let action = &snapshot.valid_actions[decision.index];
         if cfg.execute {
@@ -147,13 +170,14 @@ pub fn run(
         }
         summary.commands += 1;
         write_status(&cfg.model_dir, &snapshot, &summary, &learner, Some(action))?;
-        pending = Some(Pending {
+        pending = (!stalled).then_some(Pending {
             state,
             options,
             decision,
             reward: 0.0,
         });
         last = Some((decision_key(&snapshot), Instant::now()));
+        previous = Some(snapshot);
         if cfg.max_steps > 0 && summary.commands >= cfg.max_steps {
             break;
         }
@@ -227,6 +251,7 @@ fn write_status(
     std::fs::create_dir_all(base)?;
     let status = json!({
         "commands": summary.commands,
+        "stalled": summary.stalled,
         "transitions": learner.transitions,
         "updates": learner.updates,
         "pending": learner.pending(),
