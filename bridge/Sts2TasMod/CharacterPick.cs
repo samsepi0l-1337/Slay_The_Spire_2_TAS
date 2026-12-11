@@ -4,7 +4,7 @@ using MegaCrit.Sts2.Core.Runs;
 
 namespace Sts2TasMod;
 
-// Python sends {"character": "SILENT"} over the pipe; the next character-select screen picks that button.
+// The agent sends {"character": "SILENT"} over the pipe; the next character-select screen picks that button.
 internal static class CharacterPick
 {
     private static readonly string[] Known = ["IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER"];
@@ -47,7 +47,12 @@ internal static class CharacterPick
             return false;
         }
         pick.Select();
-        GD.Print($"Sts2TasMod character {pick.Character.Id.Entry} (target {_target})");
+        // Learn from Ascension 0: the panel otherwise restores the profile's preferred level (seen: A10 IRONCLAD).
+        foreach (var panel in Nodes.FindAll(screen, "NAscensionPanel").OfType<NAscensionPanel>())
+        {
+            panel.SetAscensionLevel(0);
+        }
+        GD.Print($"Sts2TasMod character {pick.Character.Id.Entry} (target {_target}) ascension 0");
         return true;
     }
 

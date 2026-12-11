@@ -6,7 +6,7 @@ learning target). Reference handlers: MegaCrit `AutoSlay` (`CombatRoomHandler`, 
 
 | Screen | Options exposed (learned) | Applied via |
 | --- | --- | --- |
-| Main menu / character select | none; pipe `{"character": X}` picks the button, locked → IRONCLAD | `NCharacterSelectButton.Select()`, `ConfirmButton` |
+| Main menu / character select | none; pipe `{"character": X}` picks the button, locked → IRONCLAD, ascension forced to 0 | `NCharacterSelectButton.Select()`, `ConfirmButton` |
 | Combat | each playable card × live target, each potion × target (not queued / used in the last 3 s), `end_turn` | `PlayCardAction`, `PotionModel.EnqueueManualUse`, `PlayerCmd.EndTurn` |
 | Hand select (Armaments etc.) | hand holder | `HandSelect` press + `%SelectModeConfirmButton` |
 | Rewards list | each unclaimed reward button (gold/potion/card/relic) + proceed (skip the rest); a proceeded screen is ignored while it closes | `NRewardButton` click, `NProceedButton` |
