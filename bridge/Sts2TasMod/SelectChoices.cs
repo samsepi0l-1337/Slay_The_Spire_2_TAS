@@ -46,6 +46,10 @@ internal static class SelectChoices
             {
                 cards.Add(Choice("skip", "SKIP"));
             }
+            if (ConfirmReady() is not null)
+            {
+                cards.Add(Choice("confirm", "CONFIRM"));
+            }
             return cards;
         }
         var buttons = RewardButtons();
@@ -69,6 +73,12 @@ internal static class SelectChoices
                 holders[slot].EmitSignal(NCardHolder.SignalName.Pressed, holders[slot]);
                 GD.Print($"Sts2TasMod select card {slot} {holders[slot].CardModel!.Id.Entry}");
                 return holders[slot].CardModel!.Id.Entry;
+            }
+            var skipSlot = CanSkip() ? holders.Count : -1;
+            if (slot != skipSlot && ConfirmReady() is Node confirm && (Nodes.ClickControl(confirm) || Nodes.ForceClickRaw(confirm)))
+            {
+                GD.Print("Sts2TasMod select confirm");
+                return "SKIP";
             }
             return Skip() ? "SKIP" : null;
         }
@@ -121,6 +131,15 @@ internal static class SelectChoices
             GD.Print("Sts2TasMod pick confirm");
         }
         return "SKIP";
+    }
+
+    /// Multi-select grids that need a manual confirm (NCombatPileCardSelectScreen: pressing a card toggles it, the
+    /// selection completes only on %Confirm). Live log: 'select card 0 STRIKE_DEFECT' repeated for 10 minutes.
+    private static Node? ConfirmReady()
+    {
+        return TopOverlay()?.GetNodeOrNull("%Confirm") is Node confirm && Nodes.IsShown(confirm) && Nodes.Enabled(confirm)
+            ? confirm
+            : null;
     }
 
     private static Node? TopOverlay()
