@@ -34,6 +34,9 @@
 
 - [ ] Shop purchase, treasure relic, rest option choice, potion discard in a live session.
 - [ ] Any character clearing Act 3.
-- [ ] `use_potion` can be resent for the same potion before the game marks it queued (wasted commands).
-- [ ] Occasional game error `Tried to sync reward for local player, but they are not currently viewing any reward set`
-      after a reward click right before map travel.
+- [ ] Bridge fixes below are written but not yet built or run live (Windows host offline):
+  - `use_potion` resent before `IsQueued` flips → `PotionActions` 3 s per-potion lock (not offered, not re-applied).
+  - `not currently viewing any reward set` (log: `rewards proceed` → `map` → ERROR → `claim reward 1 potion`) →
+    `SelectChoices.LiveRewardsScreen` hides the screen we proceeded from while it animates out.
+  - Rest site offered `leave_room` before any option, which actually ran HEAL → options until proceed unlocks, then only
+    `leave_room`.

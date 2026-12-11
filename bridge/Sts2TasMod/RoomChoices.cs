@@ -18,8 +18,14 @@ internal static class RoomChoices
         if (Shown(NRestSiteRoom.Instance) is NRestSiteRoom rest)
         {
             var choices = RestOptions(rest);
-            var actions = choices.Select((c, i) => (c, i)).Where(p => (bool)p.c["enabled"]!).Select(p => Action("choose_rest_option", "choice_slot", p.i)).ToList();
-            actions.Add(Leave());
+            // The game has no "leave" before an option is used: offer options until the proceed button unlocks, then only leave.
+            List<Dictionary<string, object?>> actions = rest.ProceedButton is { IsEnabled: true }
+                ? []
+                : choices.Select((c, i) => (c, i)).Where(p => (bool)p.c["enabled"]!).Select(p => Action("choose_rest_option", "choice_slot", p.i)).ToList();
+            if (actions.Count == 0)
+            {
+                actions.Add(Leave());
+            }
             return new World("rest", choices, actions);
         }
         if (Shown(NRun.Instance?.MerchantRoom) is NMerchantRoom shop)

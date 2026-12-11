@@ -7,14 +7,14 @@ learning target). Reference handlers: MegaCrit `AutoSlay` (`CombatRoomHandler`, 
 | Screen | Options exposed (learned) | Applied via |
 | --- | --- | --- |
 | Main menu / character select | none; pipe `{"character": X}` picks the button, locked → IRONCLAD | `NCharacterSelectButton.Select()`, `ConfirmButton` |
-| Combat | each playable card × live target, each potion × target, `end_turn` | `PlayCardAction`, `PotionModel.EnqueueManualUse`, `PlayerCmd.EndTurn` |
+| Combat | each playable card × live target, each potion × target (not queued / used in the last 3 s), `end_turn` | `PlayCardAction`, `PotionModel.EnqueueManualUse`, `PlayerCmd.EndTurn` |
 | Hand select (Armaments etc.) | hand holder | `HandSelect` press + `%SelectModeConfirmButton` |
-| Rewards list | each unclaimed reward button (gold/potion/card/relic) + proceed (skip the rest) | `NRewardButton` click, `NProceedButton` |
+| Rewards list | each unclaimed reward button (gold/potion/card/relic) + proceed (skip the rest); a proceeded screen is ignored while it closes | `NRewardButton` click, `NProceedButton` |
 | Card reward | each offered card + skip | `NCardHolder` Pressed, `UI/RewardAlternatives` |
 | Deck select (shop removal, rest SMITH, transform, events) | each card in the grid + skip when the screen allows it | holder Pressed, then preview confirm |
 | Potion slots full | `discard_potion` per slot out of combat | `PotionModel.Discard()` |
 | Map | each travelable node with its type (monster/elite/rest/shop/treasure/unknown/boss/ancient) | `NMapScreen.TravelToMapCoord` |
-| Rest site | each option (HEAL, SMITH, LIFT, DIG, ...) with enabled flag, `leave_room` | `NRestSiteButton` click / `RestSiteSynchronizer.ChooseLocalOption`, `ProceedButton` |
+| Rest site | each enabled option (HEAL, SMITH, LIFT, DIG, ...); `leave_room` only after an option was used | `NRestSiteButton` click / `RestSiteSynchronizer.ChooseLocalOption`, `ProceedButton` |
 | Shop | each stocked entry (card/relic/potion/card removal) with price and affordability, `leave_room` | `MerchantEntry.OnTryPurchaseWrapper`, `NBackButton` + `ProceedButton` |
 | Treasure | open chest, then each relic holder, `leave_room` | `Chest` click, `NTreasureRoomRelicHolder` click, `ProceedButton` |
 | Event / Neow | each option button | `NEventRoom` option buttons, ancient dialogue advance |

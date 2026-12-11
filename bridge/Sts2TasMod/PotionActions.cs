@@ -10,6 +10,26 @@ namespace Sts2TasMod;
 /// Use mirrors MegaCrit AutoSlay CombatRoomHandler: PotionModel.EnqueueManualUse(target).
 internal static class PotionActions
 {
+    /// The game sets IsQueued only after the synchronizer runs, so the frame written right after a use still lists
+    /// the potion. Remember used potions briefly so they are neither offered nor applied twice.
+    private const long UseLockMs = 3000;
+    private static readonly Dictionary<object, long> Used = new(ReferenceEqualityComparer.Instance);
+
+    internal static bool RecentlyUsed(object potion)
+    {
+        return Used.TryGetValue(potion, out var at) && System.Environment.TickCount64 - at < UseLockMs;
+    }
+
+    private static void MarkUsed(object potion)
+    {
+        var now = System.Environment.TickCount64;
+        foreach (var stale in Used.Where(entry => now - entry.Value >= UseLockMs).Select(entry => entry.Key).ToList())
+        {
+            Used.Remove(stale);
+        }
+        Used[potion] = now;
+    }
+
     internal static IEnumerable<Dictionary<string, object?>> Combat(Player player, List<Dictionary<string, object?>> enemies)
     {
         if (!player.CanUseOrRemovePotions)
@@ -19,7 +39,7 @@ internal static class PotionActions
         var potions = player.Potions.ToList();
         for (var slot = 0; slot < potions.Count; slot++)
         {
-            if (potions[slot].IsQueued)
+            if (potions[slot].IsQueued || RecentlyUsed(potions[slot]))
             {
                 continue;
             }
@@ -52,6 +72,12 @@ internal static class PotionActions
         {
             throw new InvalidOperationException($"{actionType} potion_slot={potionSlot} missing");
         }
+        if (potion.IsQueued || RecentlyUsed(potion))
+        {
+            GD.Print($"Sts2TasMod {actionType} ignored, {potion.Id.Entry} already pending");
+            return;
+        }
+        MarkUsed(potion);
         if (actionType == "discard_potion")
         {
             potion.Discard();

@@ -13,6 +13,8 @@ namespace Sts2TasMod;
 internal static class SelectChoices
 {
     private static readonly string[] SkipButtons = ["NCardRewardAlternativeButton", "NChoiceSelectionSkipButton", "NSkipButton"];
+    private static ulong? _closedRewards;
+    private static long _closedAtMs;
 
     internal static List<Dictionary<string, object?>> Capture(bool awaitingConfirm)
     {
@@ -99,10 +101,49 @@ internal static class SelectChoices
         return null;
     }
 
+    /// The shown rewards screen, unless it is the one we already proceeded from and it is still animating out.
+    /// Clicking a button on that closing screen raises "not currently viewing any reward set".
+    internal static Node? LiveRewardsScreen()
+    {
+        if (Nodes.FindType(Nodes.Root(), "NRewardsScreen") is not Node rewards || !Nodes.IsShown(rewards))
+        {
+            _closedRewards = null;
+            return null;
+        }
+        if (_closedRewards == rewards.GetInstanceId() && System.Environment.TickCount64 - _closedAtMs < 10000)
+        {
+            return null;
+        }
+        _closedRewards = null;
+        return rewards;
+    }
+
+    /// False for reward buttons that belong to a rewards screen we already proceeded from.
+    internal static bool OnLiveRewards(Node button)
+    {
+        for (var node = button.GetParent(); node is not null; node = node.GetParent())
+        {
+            if (node.GetType().Name == "NRewardsScreen")
+            {
+                return ReferenceEquals(node, LiveRewardsScreen());
+            }
+        }
+        return true;
+    }
+
+    internal static void MarkProceeded(Node? screen)
+    {
+        if (screen is not null)
+        {
+            _closedRewards = screen.GetInstanceId();
+            _closedAtMs = System.Environment.TickCount64;
+        }
+    }
+
     private static List<NRewardButton> RewardButtons()
     {
         return Nodes.FindAll(Nodes.Root(), "NRewardButton").OfType<NRewardButton>()
-            .Where(b => Nodes.IsShown(b) && b.IsEnabled && !OverlayClicks.IsClaimed(b)).ToList();
+            .Where(b => Nodes.IsShown(b) && b.IsEnabled && !OverlayClicks.IsClaimed(b) && OnLiveRewards(b)).ToList();
     }
 
     private static string RewardKind(NRewardButton button)

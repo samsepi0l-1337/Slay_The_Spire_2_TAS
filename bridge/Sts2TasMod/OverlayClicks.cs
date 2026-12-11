@@ -45,7 +45,7 @@ internal static class OverlayClicks
         {
             return false;
         }
-        return Nodes.FindType(root, "NRewardsScreen") is Node rewards && Nodes.IsShown(rewards);
+        return SelectChoices.LiveRewardsScreen() is not null;
     }
 
     internal static void LogOverlay()
@@ -264,7 +264,7 @@ internal static class OverlayClicks
         foreach (var node in Nodes.FindAll(Nodes.Root(), "NRewardButton"))
         {
             var id = RewardId(node);
-            if (ClickedRewards.Contains(id) || !Nodes.IsShown(node))
+            if (ClickedRewards.Contains(id) || !Nodes.IsShown(node) || !SelectChoices.OnLiveRewards(node))
             {
                 continue;
             }
@@ -281,8 +281,14 @@ internal static class OverlayClicks
 
     internal static bool ProceedRewards()
     {
+        var screen = SelectChoices.LiveRewardsScreen();
+        if (!ClickProceed())
+        {
+            return false;
+        }
         ClickedRewards.Clear();
-        return ClickProceed();
+        SelectChoices.MarkProceeded(screen);
+        return true;
     }
 
     private static bool ClickProceed()
