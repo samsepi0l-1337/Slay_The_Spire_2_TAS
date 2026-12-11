@@ -32,7 +32,8 @@
 
 ## Not yet verified / known issues
 
-- [x] Shop purchase live (`shop buy 11 ... cost=77`, `shop buy 1 ... cost=25`, inventory close + leave).
+- [x] Shop purchase live (`shop buy 11 ... cost=77`, inventory close + leave) and card removal (`CARD_REMOVAL cost=75` →
+      `NDeckCardSelectScreen` → `select card 7 DEFEND_SILENT` → `grid confirm` → `chose cards [DEFEND_SILENT]`).
 - [x] Rest option live (`apply choose_rest_option slot=0` → `rest button RestSiteButton` → `leave_room` → `rest proceed`).
 - [ ] Treasure relic, potion discard in a live session.
 - [ ] Any character clearing Act 3.
