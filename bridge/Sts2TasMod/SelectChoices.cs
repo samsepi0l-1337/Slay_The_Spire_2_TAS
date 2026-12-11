@@ -1,5 +1,9 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
+using MegaCrit.Sts2.Core.Nodes.Relics;
+using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Nodes.Rewards;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Rewards;
@@ -21,6 +25,15 @@ internal static class SelectChoices
         if (awaitingConfirm)
         {
             return [Choice("confirm", "CONFIRM")];
+        }
+        if (Picks() is { } picks)
+        {
+            var list = picks.Select(p => Choice(p.Kind, p.Id)).ToList();
+            if (list.Count == 0 || CanSkip())
+            {
+                list.Add(Choice(list.Count == 0 ? "confirm" : "skip", list.Count == 0 ? "CONFIRM" : "SKIP"));
+            }
+            return list;
         }
         var holders = Holders();
         if (holders.Count > 0)
@@ -44,6 +57,10 @@ internal static class SelectChoices
     /// Returns null when the slot does not address a learnable choice so the legacy claim flow runs.
     internal static string? Apply(int slot)
     {
+        if (Picks() is { } picks)
+        {
+            return ApplyPick(picks, slot);
+        }
         var holders = Holders();
         if (holders.Count > 0)
         {
@@ -68,6 +85,54 @@ internal static class SelectChoices
             return "SKIP";
         }
         return null;
+    }
+
+    /// Neow packs (NChooseABundleSelectionScreen) and relic picks (NChooseARelicSelection), as in MegaCrit AutoSlay
+    /// ChooseABundleScreenHandler / ChooseARelicScreenHandler. Null when neither screen is on top; an empty list while a
+    /// chosen pack waits for its confirm button.
+    private static List<(Node Click, string Kind, string Id)>? Picks()
+    {
+        return TopOverlay() switch
+        {
+            NChooseABundleSelectionScreen bundles => Nodes.FindAll(bundles, "NCardBundle").OfType<NCardBundle>()
+                .Where(b => Nodes.IsShown(b.Hitbox))
+                .Select(b => ((Node)b.Hitbox, "bundle", string.Join("+", b.Bundle.Select(c => c.Id.Entry)))).ToList(),
+            NChooseARelicSelection relics => Nodes.FindAll(relics, "NRelicBasicHolder").OfType<NRelicBasicHolder>()
+                .Where(Nodes.IsShown).Select(h => ((Node)h, "relic", h.Relic.Model.Id.Entry)).ToList(),
+            _ => null
+        };
+    }
+
+    private static string? ApplyPick(List<(Node Click, string Kind, string Id)> picks, int slot)
+    {
+        if (slot >= 0 && slot < picks.Count)
+        {
+            _ = Nodes.ClickControl(picks[slot].Click) || Nodes.ForceClickRaw(picks[slot].Click);
+            GD.Print($"Sts2TasMod pick {picks[slot].Kind} {slot} {picks[slot].Id}");
+        }
+        else if (picks.Count > 0)
+        {
+            return Skip() ? "SKIP" : null;
+        }
+        // A chosen pack opens a preview; confirm it right away (no-op for relics, which close on click).
+        if (TopOverlay() is NChooseABundleSelectionScreen screen && screen.GetNodeOrNull("%Confirm") is Node confirm
+            && (Nodes.ClickControl(confirm) || Nodes.ForceClickRaw(confirm)))
+        {
+            GD.Print("Sts2TasMod pick confirm");
+        }
+        return "SKIP";
+    }
+
+    private static Node? TopOverlay()
+    {
+        try
+        {
+            return NOverlayStack.Instance?.Peek() as Node;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     internal static List<NCardHolder> Holders()
