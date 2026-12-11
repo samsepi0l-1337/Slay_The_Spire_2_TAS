@@ -15,13 +15,14 @@ $Repo = Split-Path -Parent $PSScriptRoot
 Set-Location $Repo
 
 Write-Output "=== stop previous agent and game ==="
-Get-Process sts2-tas -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($ManualLaunch) {
+    # The running agent keeps playing until the player closes the game.
     Write-Output "waiting for the game to be closed"
     while (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 }
 } else {
     Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
+Get-Process sts2-tas -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 3
 
 Write-Output "=== build agent and mod ==="
