@@ -32,7 +32,12 @@ internal static class RoomChoices
         {
             var entries = ShopEntries(shop);
             var choices = entries.Select(ShopChoice).ToList();
-            var actions = entries.Select((e, i) => (e, i)).Where(p => p.e.IsStocked && p.e.EnoughGold).Select(p => Action("shop_buy", "item_slot", p.i)).ToList();
+            // Potions need a free slot (log: 'shop buy 11 ATTACK_POTION' twice with full slots, nothing bought);
+            // discard_potion is offered alongside so a slot can be freed first.
+            var potionRoom = PlayerState.LocalPlayer()?.HasOpenPotionSlots ?? false;
+            var actions = entries.Select((e, i) => (e, i))
+                .Where(p => p.e.IsStocked && p.e.EnoughGold && (potionRoom || p.e is not MerchantPotionEntry))
+                .Select(p => Action("shop_buy", "item_slot", p.i)).ToList();
             actions.Add(Leave());
             return new World("shop", choices, actions);
         }

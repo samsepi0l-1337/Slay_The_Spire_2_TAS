@@ -15,7 +15,7 @@ learning target). Reference handlers: MegaCrit `AutoSlay` (`CombatRoomHandler`, 
 | Potion slots full | `discard_potion` per slot out of combat | `PotionModel.Discard()` |
 | Map | each travelable node with its type (monster/elite/rest/shop/treasure/unknown/boss/ancient) | `NMapScreen.TravelToMapCoord` |
 | Rest site | each enabled option (HEAL, SMITH, LIFT, DIG, ...); `leave_room` only after an option was used | `NRestSiteButton` click / `RestSiteSynchronizer.ChooseLocalOption`, `ProceedButton` |
-| Shop | each stocked entry (card/relic/potion/card removal) with price and affordability, `leave_room` | `MerchantEntry.OnTryPurchaseWrapper`, `NBackButton` + `ProceedButton` |
+| Shop | each stocked, affordable entry (card/relic/potion/card removal; potions only with a free slot), `leave_room` | `MerchantEntry.OnTryPurchaseWrapper`, `NBackButton` + `ProceedButton` |
 | Treasure | open chest, then each relic holder, `leave_room` | `Chest` click, `NTreasureRoomRelicHolder` click, `ProceedButton` |
 | Neow pack choice | each pack (`bundle`, id = its card ids) | `NCardBundle.Hitbox` click, then `%Confirm` |
 | Relic choice (`NChooseARelicSelection`) | each relic + skip | `NRelicBasicHolder` click, `NChoiceSelectionSkipButton` |
