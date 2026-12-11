@@ -142,13 +142,13 @@ fn curriculum_parses_rotates_and_tracks_clears() {
     let mut locked = Curriculum::new(vec!["DEFECT".into(), "SILENT".into()]);
     assert!(!locked.retarget("DEFECT"));
     assert!(locked.retarget("IRONCLAD"));
-    assert_eq!(locked.characters, ["SILENT", "IRONCLAD"]);
+    assert_eq!(locked.characters, ["DEFECT", "SILENT", "IRONCLAD"]);
     assert_eq!(locked.current(), "IRONCLAD");
     assert!(
         locked.retarget("SILENT"),
         "a requested character already in the rotation"
     );
-    assert_eq!((locked.characters.len(), locked.current()), (1, "SILENT"));
+    assert_eq!((locked.characters.len(), locked.current()), (3, "SILENT"));
     let iron = c.stats["IRONCLAD"];
     assert_eq!(
         (iron.runs, iron.clears, iron.best_floor, iron.best_act),

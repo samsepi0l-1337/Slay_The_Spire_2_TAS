@@ -80,14 +80,13 @@ impl Curriculum {
         self.index = (self.index + 1) % self.characters.len();
     }
 
-    /// The game started `actual` instead of the requested character (locked ones fall back to IRONCLAD): drop the
-    /// request from the rotation and follow the game. Returns whether the current character changed.
+    /// The game started `actual` instead of the requested character (a locked request falls back to IRONCLAD):
+    /// credit this run to the played character; the request stays in the rotation and is retried.
+    /// Returns whether the current character changed.
     pub fn retarget(&mut self, actual: &str) -> bool {
         if self.current() == actual {
             return false;
         }
-        let requested = self.characters.remove(self.index);
-        self.stats.remove(&requested);
         if !self.characters.iter().any(|c| c == actual) {
             self.characters.push(actual.to_string());
             self.stats.insert(actual.to_string(), Stats::default());

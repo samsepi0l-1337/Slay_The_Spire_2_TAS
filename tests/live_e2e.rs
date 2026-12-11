@@ -157,7 +157,7 @@ fn single_model_stops_on_clear_max_steps_and_observe_only() {
     );
 }
 
-/// DEFECT is locked: the game plays IRONCLAD, so the rotation and model follow the game, not the request.
+/// DEFECT is locked: the game plays IRONCLAD, so that run is learned as IRONCLAD; DEFECT stays requested.
 #[test]
 fn locked_character_falls_back_to_the_played_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -170,12 +170,16 @@ fn locked_character_falls_back_to_the_played_one() {
     assert_eq!(summary.runs, 1);
     assert_eq!(
         summary.characters.keys().collect::<Vec<_>>(),
-        ["IRONCLAD", "SILENT"]
+        ["DEFECT", "IRONCLAD", "SILENT"]
     );
     assert_eq!(summary.characters["IRONCLAD"].clears, 1);
+    assert_eq!(summary.characters["DEFECT"].runs, 0);
     assert!(dir.path().join("ironclad/meta.json").exists());
-    assert!(!dir.path().join("defect").exists());
-    assert_eq!(summary.current.as_deref(), Some("SILENT"));
+    assert_eq!(
+        summary.current.as_deref(),
+        Some("DEFECT"),
+        "rotation wraps back to DEFECT"
+    );
 }
 
 #[test]
