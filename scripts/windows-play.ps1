@@ -52,7 +52,12 @@ Copy-Item "$($torchLib.DirectoryName)\*.dll" "target\release" -Force
 Write-Output "=== start agent in the console session (survives ssh logout) ==="
 $agent = Join-Path $PSScriptRoot "windows-agent.ps1"
 $observe = if ($ObserveOnly) { " -ObserveOnly" } else { "" }
-$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$agent`" -Characters $Characters -ModelDir $ModelDir$observe"
-schtasks /Create /TN STS2TasAgent /TR $tr /SC ONCE /ST 23:59 /F /IT | Out-Null
-schtasks /Run /TN STS2TasAgent | Out-Null
+# S4U: no desktop needed (interactive tasks can fail with 0xC0000142); the pipe is reachable from any session.
+$user = (Get-Process explorer -IncludeUserName | Select-Object -First 1).UserName
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $Repo `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$agent`" -Characters $Characters -ModelDir $ModelDir$observe"
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName STS2TasAgent -Action $action -Settings $settings -Force `
+    -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType S4U) | Out-Null
+Start-ScheduledTask -TaskName STS2TasAgent
 Write-Output "agent started: status=$ModelDir\status.json runs=$ModelDir\runs.jsonl log=$ModelDir\agent.err"
