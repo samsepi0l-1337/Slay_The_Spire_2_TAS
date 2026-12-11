@@ -17,5 +17,7 @@ learning target). Reference handlers: MegaCrit `AutoSlay` (`CombatRoomHandler`, 
 | Rest site | each enabled option (HEAL, SMITH, LIFT, DIG, ...); `leave_room` only after an option was used | `NRestSiteButton` click / `RestSiteSynchronizer.ChooseLocalOption`, `ProceedButton` |
 | Shop | each stocked entry (card/relic/potion/card removal) with price and affordability, `leave_room` | `MerchantEntry.OnTryPurchaseWrapper`, `NBackButton` + `ProceedButton` |
 | Treasure | open chest, then each relic holder, `leave_room` | `Chest` click, `NTreasureRoomRelicHolder` click, `ProceedButton` |
+| Neow pack choice | each pack (`bundle`, id = its card ids) | `NCardBundle.Hitbox` click, then `%Confirm` |
+| Relic choice (`NChooseARelicSelection`) | each relic + skip | `NRelicBasicHolder` click, `NChoiceSelectionSkipButton` |
 | Event / Neow | each option button | `NEventRoom` option buttons, ancient dialogue advance |
 | Game over / victory | none; tracker scores the run, curriculum rotates | `NGameOverContinueButton` |

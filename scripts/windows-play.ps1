@@ -1,9 +1,12 @@
 # Build + sign + deploy the Harmony mod, launch Slay the Spire 2, then let the Rust agent play and learn.
 #   powershell -File scripts\windows-play.ps1 -Characters all
+#   -ManualLaunch: do not kill/launch the game (remote interactive launch fails with 0xC0000142); wait for the player to
+#   quit it so the mod DLL unlocks, deploy, then wait for the relaunched game's pipe.
 param(
     [string]$Characters = "all",
     [string]$ModelDir = "models",
-    [switch]$ObserveOnly
+    [switch]$ObserveOnly,
+    [switch]$ManualLaunch
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -12,7 +15,13 @@ $Repo = Split-Path -Parent $PSScriptRoot
 Set-Location $Repo
 
 Write-Output "=== stop previous agent and game ==="
-Get-Process sts2-tas, SlayTheSpire2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process sts2-tas -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+if ($ManualLaunch) {
+    Write-Output "waiting for the game to be closed"
+    while (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 }
+} else {
+    Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 Start-Sleep -Seconds 3
 
 Write-Output "=== build agent and mod ==="
@@ -35,10 +44,14 @@ Copy-Item "bridge\Sts2TasMod\Sts2TasMod.json" $gameMods -Force
 $signed = Set-AuthenticodeSignature -FilePath (Join-Path $gameMods "Sts2TasMod.dll") -Certificate $cert
 Write-Output ("signed " + $signed.Status)
 
-Write-Output "=== launch game in the console session ==="
-schtasks /Create /TN STS2TasLaunch /TR "cmd.exe /c start steam://rungameid/2868840" /SC ONCE /ST 23:59 /F /IT | Out-Null
-schtasks /Run /TN STS2TasLaunch | Out-Null
-$deadline = (Get-Date).AddMinutes(3)
+if ($ManualLaunch) {
+    Write-Output "=== start Slay the Spire 2 on the desktop now ==="
+} else {
+    Write-Output "=== launch game in the console session ==="
+    schtasks /Create /TN STS2TasLaunch /TR "cmd.exe /c start steam://rungameid/2868840" /SC ONCE /ST 23:59 /F /IT | Out-Null
+    schtasks /Run /TN STS2TasLaunch | Out-Null
+}
+$deadline = (Get-Date).AddMinutes($(if ($ManualLaunch) { 60 } else { 3 }))
 while (-not ([IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*sts2-tas" })) {
     if ((Get-Date) -gt $deadline) { throw "named pipe sts2-tas did not appear" }
     Start-Sleep -Seconds 2

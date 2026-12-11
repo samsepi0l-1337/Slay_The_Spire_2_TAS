@@ -38,5 +38,7 @@
   - `use_potion` resent before `IsQueued` flips → `PotionActions` 3 s per-potion lock (not offered, not re-applied).
   - `not currently viewing any reward set` (log: `rewards proceed` → `map` → ERROR → `claim reward 1 potion`) →
     `SelectChoices.LiveRewardsScreen` hides the screen we proceeded from while it animates out.
+  - Neow pack (`NChooseABundleSelectionScreen`, 48 stuck overlay hits) and relic choice (`NChooseARelicSelection`) only
+    offered `proceed`, so a human had to click → pack/relic picks as choices (AutoSlay handlers).
   - Rest site offered `leave_room` before any option, which actually ran HEAL → options until proceed unlocks, then only
     `leave_room`.

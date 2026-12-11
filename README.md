@@ -27,7 +27,8 @@ cargo run --release -- play --transport pipe:sts2-tas --model-dir models --chara
 ```
 
 On Windows `scripts/windows-play.ps1 -Characters all` builds, signs and deploys the mod, launches the game and starts the
-agent; `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
+agent. When the game cannot be launched remotely (interactive tasks fail with `0xC0000142`), add `-ManualLaunch`: it
+waits for the game to be closed, deploys, then waits for it to be started by hand. `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
 
 ## Safety
 
