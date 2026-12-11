@@ -129,10 +129,11 @@ internal static class RoomChoices
             shop.OpenInventory();
         }
         var inventory = shop.Room.GetLocalInventory();
+        var bought = ShopChoice(entries[slot]);
         _ = entries[slot] is MerchantCardRemovalEntry removal
             ? removal.OnTryPurchaseWrapper(inventory, false, true)
             : entries[slot].OnTryPurchaseWrapper(inventory);
-        GD.Print($"Sts2TasMod shop buy {slot} {ShopChoice(entries[slot])["id"]} cost={entries[slot].Cost}");
+        GD.Print($"Sts2TasMod shop buy {slot} {bought["kind"]} {bought["id"]} cost={bought["cost"]}");
     }
 
     private static void LeaveShop(NMerchantRoom shop)
