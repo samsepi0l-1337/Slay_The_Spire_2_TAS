@@ -32,7 +32,8 @@
 
 ## Not yet verified / known issues
 
-- [ ] Shop purchase, treasure relic, rest option choice, potion discard in a live session.
+- [x] Shop purchase live (`shop buy 11 ... cost=77`, `shop buy 1 ... cost=25`, inventory close + leave).
+- [ ] Treasure relic, rest option choice, potion discard in a live session.
 - [ ] Any character clearing Act 3.
 - [ ] Bridge fixes below are written but not yet built or run live (Windows host offline):
   - `use_potion` resent before `IsQueued` flips → `PotionActions` 3 s per-potion lock (not offered, not re-applied).
