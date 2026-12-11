@@ -79,3 +79,10 @@ pub fn loading() -> Snapshot {
 pub fn frame_line(sequence: i64, snapshot: &Snapshot) -> String {
     json!({"sequence": sequence, "payload": snapshot}).to_string()
 }
+
+/// The same frame as played by `character` (extras and player).
+pub fn played(mut s: Snapshot, character: &str) -> Snapshot {
+    s.extras.insert("character".into(), json!(character));
+    s.player.character = Some(character.into());
+    s
+}

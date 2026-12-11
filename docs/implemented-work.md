@@ -40,5 +40,8 @@
     `SelectChoices.LiveRewardsScreen` hides the screen we proceeded from while it animates out.
   - Neow pack (`NChooseABundleSelectionScreen`, 48 stuck overlay hits) and relic choice (`NChooseARelicSelection`) only
     offered `proceed`, so a human had to click → pack/relic picks as choices (AutoSlay handlers).
+  - Runs embarked at Ascension 10 (profile preference) → character select forces Ascension 0.
+  - Locked DEFECT fell back to IRONCLAD but was logged/learned as DEFECT → `Curriculum::retarget` follows the played
+    character (Rust, tested).
   - Rest site offered `leave_room` before any option, which actually ran HEAL → options until proceed unlocks, then only
     `leave_room`.

@@ -59,9 +59,9 @@ fn script() -> Vec<sts2_tas::snapshot::Snapshot> {
         loading(),
         rest,
         game_over(),
-        map(1),
-        combat(),
-        victory(),
+        played(map(1), "SILENT"),
+        played(combat(), "SILENT"),
+        played(victory(), "SILENT"),
     ]
 }
 
@@ -128,7 +128,9 @@ fn single_model_stops_on_clear_max_steps_and_observe_only() {
     cfg.max_steps = 2;
     let mut quiet = Vec::new();
     let summary = run(
-        vec![map(1), combat(), combat()].into_iter(),
+        vec![map(1), combat(), combat()]
+            .into_iter()
+            .map(|s| played(s, "DEFECT")),
         &mut quiet,
         &cfg,
     )
@@ -153,6 +155,27 @@ fn single_model_stops_on_clear_max_steps_and_observe_only() {
         ),
         (1, 0, 0, false)
     );
+}
+
+/// DEFECT is locked: the game plays IRONCLAD, so the rotation and model follow the game, not the request.
+#[test]
+fn locked_character_falls_back_to_the_played_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let summary = run(
+        vec![map(1), combat(), combat(), victory()].into_iter(),
+        &mut Vec::new(),
+        &config(dir.path(), &["DEFECT", "SILENT"]),
+    )
+    .unwrap();
+    assert_eq!(summary.runs, 1);
+    assert_eq!(
+        summary.characters.keys().collect::<Vec<_>>(),
+        ["IRONCLAD", "SILENT"]
+    );
+    assert_eq!(summary.characters["IRONCLAD"].clears, 1);
+    assert!(dir.path().join("ironclad/meta.json").exists());
+    assert!(!dir.path().join("defect").exists());
+    assert_eq!(summary.current.as_deref(), Some("SILENT"));
 }
 
 #[test]
@@ -188,9 +211,9 @@ fn binary_plays_over_tcp_and_smoke_runs() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let frames: Vec<String> = [map(1), combat(), victory()]
-        .iter()
+        .into_iter()
         .enumerate()
-        .map(|(i, s)| frame_line(i as i64 + 1, s))
+        .map(|(i, s)| frame_line(i as i64 + 1, &played(s, "REGENT")))
         .collect();
     let server = std::thread::spawn(move || {
         let (mut conn, _) = listener.accept().unwrap();

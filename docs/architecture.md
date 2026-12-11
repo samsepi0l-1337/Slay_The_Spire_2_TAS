@@ -54,5 +54,6 @@ double counted.
 
 Commands are sent only on decision frames (not loading/menu/terminal) with a cooldown for repeated identical screens.
 `--characters all` rotates IRONCLAD → SILENT → DEFECT → REGENT → NECROBINDER after every finished run, each with its own
-model directory; `--until-clear` stops once every requested character has cleared. `models/status.json` and
+model directory. If the game plays a different character (a locked request falls back to IRONCLAD), the request is
+dropped from the rotation and the run is learned under the played character; `--until-clear` stops once every requested character has cleared. `models/status.json` and
 `models/runs.jsonl` record progress.

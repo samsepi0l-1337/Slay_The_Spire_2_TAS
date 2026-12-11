@@ -114,6 +114,17 @@ pub fn run(
             }
             continue;
         }
+        if let (Some(c), Some(actual), false) = (
+            curriculum.as_mut(),
+            snapshot.character(),
+            tracker.run_over(),
+        ) && c.retarget(actual)
+        {
+            eprintln!("requested character unavailable; learning as {actual}");
+            learner.update()?;
+            pending = None;
+            learner = load(&c.model_dir(&cfg.model_dir), cfg)?;
+        }
         if !should_command(&snapshot, last.as_ref(), cfg.cooldown) {
             write_status(&cfg.model_dir, &snapshot, &summary, &learner, None)?;
             continue;
