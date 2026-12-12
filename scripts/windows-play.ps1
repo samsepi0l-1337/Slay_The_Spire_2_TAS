@@ -26,10 +26,14 @@ Get-Process sts2-tas -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorA
 Start-Sleep -Seconds 3
 
 Write-Output "=== build agent and mod ==="
-cargo build --release
+# PowerShell 5.1 turns native stderr ("Compiling ...") into a terminating error under Stop when output is redirected
+# (the S4U redeploy task logs with *>), so the builds run under Continue and are judged by exit code.
+$ErrorActionPreference = "Continue"
+cargo build --release 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
-dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release
+dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw "mod build failed" }
+$ErrorActionPreference = "Stop"
 
 $gameMods = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2\mods\Sts2TasMod"
 New-Item -ItemType Directory -Force -Path $gameMods | Out-Null
