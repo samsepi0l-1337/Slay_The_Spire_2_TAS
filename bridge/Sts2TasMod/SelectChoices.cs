@@ -1,6 +1,8 @@
 using Godot;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
+using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
@@ -97,9 +99,10 @@ internal static class SelectChoices
         return null;
     }
 
-    /// Neow packs (NChooseABundleSelectionScreen) and relic picks (NChooseARelicSelection), as in MegaCrit AutoSlay
-    /// ChooseABundleScreenHandler / ChooseARelicScreenHandler. Null when neither screen is on top; an empty list while a
-    /// chosen pack waits for its confirm button.
+    /// Neow packs (NChooseABundleSelectionScreen), relic picks (NChooseARelicSelection) and the Crystal Sphere event's
+    /// hidden cells (NCrystalSphereScreen), as in MegaCrit AutoSlay ChooseABundle / ChooseARelic / CrystalSphere screen
+    /// handlers. Null when none is on top; an empty list while a chosen pack waits for its confirm button or the sphere's
+    /// proceed button is enabled (Capture then offers "confirm").
     private static List<(Node Click, string Kind, string Id)>? Picks()
     {
         return TopOverlay() switch
@@ -109,12 +112,31 @@ internal static class SelectChoices
                 .Select(b => ((Node)b.Hitbox, "bundle", string.Join("+", b.Bundle.Select(c => c.Id.Entry)))).ToList(),
             NChooseARelicSelection relics => Nodes.FindAll(relics, "NRelicBasicHolder").OfType<NRelicBasicHolder>()
                 .Where(Nodes.IsShown).Select(h => ((Node)h, "relic", h.Relic.Model.Id.Entry)).ToList(),
+            NCrystalSphereScreen sphere => SphereProceed(sphere) is not null
+                ? []
+                : Nodes.FindAll(sphere.GetNodeOrNull("%Cells"), "NCrystalSphereCell").OfType<NCrystalSphereCell>()
+                    .Where(c => c.Visible && c.Entity.IsHidden).Select(c => ((Node)c, "cell", $"{c.Entity.X},{c.Entity.Y}")).ToList(),
             _ => null
         };
     }
 
     private static string? ApplyPick(List<(Node Click, string Kind, string Id)> picks, int slot)
     {
+        if (slot >= 0 && slot < picks.Count && picks[slot].Click is NCrystalSphereCell cell)
+        {
+            // AutoSlay reveals a cell by emitting Released on it.
+            cell.EmitSignal(NClickableControl.SignalName.Released, cell);
+            GD.Print($"Sts2TasMod pick cell {slot} {picks[slot].Id}");
+            return "SKIP";
+        }
+        if (TopOverlay() is NCrystalSphereScreen sphere)
+        {
+            if (SphereProceed(sphere) is Node proceed && (Nodes.ClickControl(proceed) || Nodes.ForceClickRaw(proceed)))
+            {
+                GD.Print("Sts2TasMod crystal sphere proceed");
+            }
+            return "SKIP";
+        }
         if (slot >= 0 && slot < picks.Count)
         {
             _ = Nodes.ClickControl(picks[slot].Click) || Nodes.ForceClickRaw(picks[slot].Click);
@@ -140,6 +162,11 @@ internal static class SelectChoices
         return TopOverlay()?.GetNodeOrNull("%Confirm") is Node confirm && Nodes.IsShown(confirm) && Nodes.Enabled(confirm)
             ? confirm
             : null;
+    }
+
+    private static Node? SphereProceed(NCrystalSphereScreen sphere)
+    {
+        return sphere.GetNodeOrNull("%ProceedButton") is Node proceed && Nodes.IsShown(proceed) && Nodes.Enabled(proceed) ? proceed : null;
     }
 
     private static Node? TopOverlay()
