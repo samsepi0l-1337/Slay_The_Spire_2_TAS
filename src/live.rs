@@ -207,7 +207,10 @@ fn learn(
         reward: p.reward,
         done,
     };
-    dataset::append(dir, &record)?;
+    // The log is for offline evaluation only; failing to write it must not stop play.
+    if let Err(error) = dataset::append(dir, &record) {
+        eprintln!("decision log not written: {error}");
+    }
     learner.record(Transition {
         state: p.state,
         options: p.options,

@@ -228,6 +228,22 @@ fn should_command_waits_on_loading_terminal_and_cooldown() {
     ));
 }
 
+/// The decision log is best effort: an unwritable log does not stop play or learning.
+#[test]
+fn unwritable_decision_log_does_not_stop_play() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(sts2_tas::dataset::FILE)).unwrap();
+    let mut cfg = config(dir.path(), &["IRONCLAD"]);
+    cfg.ppo.rollout = 1000;
+    let summary = run(
+        vec![combat(), combat(), combat()].into_iter(),
+        &mut Vec::new(),
+        &cfg,
+    )
+    .unwrap();
+    assert_eq!((summary.commands, summary.transitions), (3, 2));
+}
+
 /// Bridge contract: while earlier plays still resolve, combat frames carry no actions (round 12: a stale-energy
 /// replay was Canceled); the agent sends nothing for them and learns only across commanded frames.
 #[test]
