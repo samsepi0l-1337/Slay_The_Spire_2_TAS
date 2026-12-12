@@ -222,6 +222,27 @@ fn should_command_waits_on_loading_terminal_and_cooldown() {
     ));
 }
 
+/// Bridge contract: while earlier plays still resolve, combat frames carry no actions (round 12: a stale-energy
+/// replay was Canceled); the agent sends nothing for them and learns only across commanded frames.
+#[test]
+fn busy_combat_frames_wait_without_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(dir.path(), &["IRONCLAD"]);
+    cfg.ppo.rollout = 1000;
+    let mut busy = combat();
+    busy.valid_actions.clear();
+    let frames = vec![combat(), busy.clone(), busy, combat()];
+    let mut out = Vec::new();
+    let summary = run(frames.into_iter(), &mut out, &cfg).unwrap();
+    assert_eq!(summary.commands, 2);
+    assert_eq!(summary.transitions, 1);
+    assert_eq!(
+        sent(&out).len(),
+        3,
+        "character control line + one command per actionable frame"
+    );
+}
+
 /// End to end through the real binary: TCP bridge stand-in streams frames, the agent answers with commands.
 #[test]
 fn binary_plays_over_tcp_and_smoke_runs() {
