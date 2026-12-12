@@ -4,6 +4,7 @@
 
 pub mod cli;
 pub mod curriculum;
+pub mod dataset;
 pub mod encode;
 pub mod live;
 pub mod model;

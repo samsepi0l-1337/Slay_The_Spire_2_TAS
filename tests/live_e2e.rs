@@ -91,6 +91,14 @@ fn live_loop_rotates_characters_updates_and_stops_after_all_clear() {
     assert_eq!(controls[1]["character"], "SILENT");
     assert_eq!(summary.commands, 7);
     assert_eq!(summary.runs, 2);
+    let logged = sts2_tas::dataset::load(&dir.path().join(sts2_tas::dataset::FILE)).unwrap();
+    for pair in logged.windows(2) {
+        assert_eq!(
+            pair[0].run != pair[1].run,
+            pair[0].done,
+            "run id changes exactly after done"
+        );
+    }
     assert!(!summary.cleared, "IRONCLAD has not cleared yet");
     assert_eq!(summary.characters["IRONCLAD"].runs, 1);
     assert_eq!(summary.characters["SILENT"].clears, 1);
@@ -193,6 +201,12 @@ fn stalled_screen_is_not_learned_from() {
     assert_eq!(summary.commands, u64::from(STALL_LIMIT) + 10);
     assert_eq!(summary.stalled, 10);
     assert_eq!(summary.transitions, u64::from(STALL_LIMIT) - 1);
+    let logged = sts2_tas::dataset::load(&dir.path().join(sts2_tas::dataset::FILE)).unwrap();
+    assert_eq!(
+        logged.len() as u64,
+        summary.transitions,
+        "every learned transition is logged"
+    );
 }
 
 #[test]
@@ -220,6 +234,22 @@ fn should_command_waits_on_loading_terminal_and_cooldown() {
         Some(&(("x".into(), "y".into(), 0, 0), Instant::now())),
         Duration::from_secs(5)
     ));
+}
+
+/// The decision log is best effort: an unwritable log does not stop play or learning.
+#[test]
+fn unwritable_decision_log_does_not_stop_play() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(sts2_tas::dataset::FILE)).unwrap();
+    let mut cfg = config(dir.path(), &["IRONCLAD"]);
+    cfg.ppo.rollout = 1000;
+    let summary = run(
+        vec![combat(), combat(), combat()].into_iter(),
+        &mut Vec::new(),
+        &cfg,
+    )
+    .unwrap();
+    assert_eq!((summary.commands, summary.transitions), (3, 2));
 }
 
 /// Bridge contract: while earlier plays still resolve, combat frames carry no actions (round 12: a stale-energy

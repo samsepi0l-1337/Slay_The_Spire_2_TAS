@@ -47,6 +47,11 @@ duplicate and out-of-order frames are dropped (fail closed).
   update is a constant number of kernels (Mac CPU: 2.5–3.7 s per-transition loop → 0.09–0.49 s). `act` is ~0.2 ms; live
   wall time is dominated by `--delay` (0.5 s) and game animations, not by the learner.
 - Sampling never returns a zero-probability option (property-tested).
+- Every learned transition is logged as the raw snapshot + chosen option + reward + done (`models/frames.jsonl`,
+  rotated at 256 MB, `src/dataset.rs`) so encoders can be compared offline on the same play:
+  `cargo run --release --example compare_encoders -- models/frames.jsonl` trains the production (flat) encoder and a
+  self-first variant (character/deck/relics/potions/player numerics encoded before hand/enemies/powers) to predict
+  discounted returns and prints held-out MSE over three seeds.
 
 ## 4. Rewards (`src/outcome.rs`)
 
