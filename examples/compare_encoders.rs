@@ -1,7 +1,7 @@
 //! Offline encoder comparison on logged live play (`models/<character>/../frames.jsonl`, see `src/dataset.rs`).
 //!   cargo run --release --example compare_encoders -- models/frames.jsonl [more.jsonl ...]
 //! Both encoders are trained on the same runs to predict the discounted return of each decision state and scored on
-//! held-out runs (every 5th run), over several seeds:
+//! held-out runs (one in five, rotating across characters), over several seeds:
 //! - flat (production `model::Agent`): every entity bag and the numerics go through one MLP to z.
 //! - self-first: character, deck, relics, potions and player numerics are encoded first into a "self" vector, then
 //!   combined with hand, enemies, powers and the screen/phase numerics.
@@ -31,7 +31,9 @@ struct Sample {
     ret: f32,
 }
 
-/// Discounted returns per run; runs alternate train/test by index (every 5th run held out).
+/// Discounted returns per finished run (a trailing run without `done` is still being played and is dropped). One run
+/// in five is held out, and the held-out position shifts every five runs so a five-character rotation does not put a
+/// single character in the test set.
 fn split(records: Vec<Record>) -> (Vec<Sample>, Vec<Sample>, usize) {
     let mut runs: Vec<Vec<Record>> = vec![Vec::new()];
     for r in records {
@@ -41,7 +43,7 @@ fn split(records: Vec<Record>) -> (Vec<Sample>, Vec<Sample>, usize) {
             runs.push(Vec::new());
         }
     }
-    runs.retain(|run| !run.is_empty());
+    runs.retain(|run| run.last().is_some_and(|r| r.done));
     let count = runs.len();
     let (mut train, mut test) = (Vec::new(), Vec::new());
     for (i, run) in runs.into_iter().enumerate() {

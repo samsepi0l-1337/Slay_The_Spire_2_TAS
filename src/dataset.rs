@@ -2,7 +2,7 @@
 //! chosen option, the reward that followed and whether the run ended. Re-encoding raw snapshots lets alternative
 //! encoders be compared on the same play (`examples/compare_encoders.rs`).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use anyhow::Result;
@@ -30,8 +30,18 @@ pub fn append(dir: &Path, record: &Record) -> Result<()> {
     }
     let mut file = std::fs::OpenOptions::new()
         .create(true)
+        .read(true)
         .append(true)
         .open(path)?;
+    // A write torn by a crash leaves no trailing newline; start on a fresh line so only the torn fragment is lost.
+    if file.seek(SeekFrom::End(0))? > 0 {
+        let mut last = [0u8];
+        file.seek(SeekFrom::End(-1))?;
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            writeln!(file)?;
+        }
+    }
     writeln!(file, "{}", serde_json::to_string(record)?)?;
     Ok(())
 }

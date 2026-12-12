@@ -24,8 +24,10 @@ fn appends_loads_and_skips_a_torn_line() {
         .open(dir.path().join(FILE))
         .unwrap();
     write!(file, "{{\"snapshot\":").unwrap();
+    append(dir.path(), &record(2, false)).unwrap();
     let records = load(&dir.path().join(FILE)).unwrap();
-    assert_eq!(records.len(), 2);
+    assert_eq!(records.len(), 3, "the record after a torn line survives");
+    assert_eq!(records[2].chosen, 2);
     assert_eq!((records[0].chosen, records[1].done), (1, true));
     assert_eq!(records[0].snapshot, combat());
     assert!(load(&dir.path().join("missing.jsonl")).is_err());
