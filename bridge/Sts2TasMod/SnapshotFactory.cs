@@ -108,7 +108,8 @@ public static class SnapshotFactory
         var actions = new List<Dictionary<string, object?>>();
         // Live: a card offered while earlier plays still resolved was re-sent on stale energy (EnergyCostTooHigh) and
         // the queued PlayCardAction ended Canceled; wait for the queue to drain before offering the next play.
-        if (!playPhase || RunManager.Instance?.ActionQueueSet is { IsEmpty: false })
+        // An in-hand selection (Armaments) keeps the queue busy until it is answered, so it is always offered.
+        if (!playPhase || (!HandSelect.Active() && RunManager.Instance?.ActionQueueSet is { IsEmpty: false }))
         {
             return actions;
         }
