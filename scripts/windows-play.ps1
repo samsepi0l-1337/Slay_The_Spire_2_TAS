@@ -33,15 +33,11 @@ Write-Output "=== build agent and mod ==="
 $ErrorActionPreference = "Continue"
 cargo build --release 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
-# The build copies the DLL into the game; if the player relaunched before that (live: MSB3027 "locked by
-# SlayTheSpire2.exe"), wait for the game to be closed again instead of giving up with the old mod running.
-while ($true) {
-    dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release 2>&1 | ForEach-Object { "$_" }
-    if ($LASTEXITCODE -eq 0) { break }
-    if (-not (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue)) { throw "mod build failed" }
-    Write-Output "the game started before the new mod was deployed; close it again to deploy"
-    while (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 }
-}
+. (Join-Path $PSScriptRoot "windows-deploy.ps1")
+Invoke-DeployWhenClosed `
+    { dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release 2>&1 | ForEach-Object { "$_" } } `
+    { [bool](Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) } `
+    { while (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 } }
 $ErrorActionPreference = "Stop"
 
 $gameMods = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2\mods\Sts2TasMod"
