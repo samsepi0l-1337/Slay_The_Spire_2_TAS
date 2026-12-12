@@ -51,5 +51,7 @@
   - In-combat pile select confirm (`chose cards [DEFEND_SILENT,DEFEND_SILENT]` → `select confirm`).
   - Shop potions bought only with a free slot (`ENERGY_POTION`, `SPEED_POTION`, `STAR_POTION`); rest → `rest proceed`.
 - [ ] Not seen live yet: Neow relic choice (`NChooseARelicSelection`).
-- [ ] Round 12 queue gate (combat actions only once `ActionQueueSet` drains; in-hand selection exempt) is merged but not
-      yet run live. Before it: `EnergyCostTooHigh` ×3 and `hand_slot out of range` ×3 from stale-frame replays.
+- [x] Round 12 queue gate (combat actions only once `ActionQueueSet` drains; in-hand selection exempt) and round 20
+      proceeded-rewards guard verified live (round 24, game started 18:29 with the 18:26 build): 82 card plays, 2 in-hand
+      selections, 11 reward claims, 8 proceeds; `command failed`, `Canceled`, `EnergyCostTooHigh`,
+      `hand_slot out of range`, `not currently viewing` and `[ERROR]` all 0 (before: 5–9 stale-frame failures per round).
