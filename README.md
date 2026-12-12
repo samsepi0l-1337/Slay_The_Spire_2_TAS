@@ -26,9 +26,13 @@ cargo run -- smoke --fixture data/fixtures/telemetry-combat.json
 cargo run --release -- play --transport pipe:sts2-tas --model-dir models --characters all --execute
 ```
 
-On Windows `scripts/windows-play.ps1 -Characters all` builds, signs and deploys the mod, launches the game and starts the
-agent. When the game cannot be launched remotely (interactive tasks fail with `0xC0000142`), add `-ManualLaunch`: it
-waits for the game to be closed, deploys, then waits for it to be started by hand. `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
+On Windows `scripts/windows-play.ps1 -Characters all` builds, signs and deploys the mod, asks the desktop launcher to
+start the game and starts the agent. The game can only be started inside the player's desktop session (interactive
+scheduled tasks fail with `0xC0000142`; `steam.exe` from ssh runs it in session 0 and closes the desktop Steam), so
+`windows-play.ps1` installs `scripts/windows-launcher.ps1` in the Startup folder: it watches `models/launch.request` and
+opens `steam://rungameid/2868840`. Run `sts2-launcher.cmd` from the Startup folder once (or log in again). With
+`-ManualLaunch` it waits for the game to be closed instead of killing it; `scripts/windows-restart.ps1` ends a live round
+by arming that redeploy task and closing the game, so the next round runs the rebuilt mod. `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
 
 ## Safety
 
