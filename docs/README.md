@@ -13,6 +13,7 @@ source scripts/dev-env.sh   # macOS arm64
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo llvm-cov --summary-only   # 100% lines and functions
 dotnet build bridge/Sts2TasMod/Sts2TasMod.csproj -c Release   # Windows, needs the game's sts2.dll
+dotnet test bridge/Sts2TasMod.Tests                          # any OS: Godot-free bridge logic
 ```
 
 Unit tests and the TCP e2e prove contracts and learning mechanics, not that a run clears. Live claims need the Windows
