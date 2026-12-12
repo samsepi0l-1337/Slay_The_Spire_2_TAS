@@ -8,7 +8,7 @@ $play = Join-Path $PSScriptRoot "windows-play.ps1"
 $dir = if ([IO.Path]::IsPathRooted($ModelDir)) { $ModelDir } else { Join-Path $Repo $ModelDir }
 $log = Join-Path $dir "redeploy.log"
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $Repo `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -Command `"& '$play' -Characters $Characters -ModelDir '$ModelDir' -ManualLaunch *> '$log'`""
+    -Argument "-NoProfile -ExecutionPolicy Bypass -Command `"& '$play' -Characters '$Characters' -ModelDir '$ModelDir' -ManualLaunch *> '$log'`""
 $user = (Get-Process explorer -IncludeUserName | Select-Object -First 1).UserName
 Register-ScheduledTask -TaskName STS2TasRedeploy -Action $action -Force `
     -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)) `
