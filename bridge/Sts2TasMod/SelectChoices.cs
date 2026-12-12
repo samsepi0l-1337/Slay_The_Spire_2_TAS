@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Nodes.Rewards;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Rewards;
+using MegaCrit.Sts2.Core.Runs;
 
 namespace Sts2TasMod;
 
@@ -188,6 +189,10 @@ internal static class SelectChoices
     /// Clicking a button on that closing screen raises "not currently viewing any reward set".
     internal static Node? LiveRewardsScreen()
     {
+        if (!RewardSync.AnyOpen(RunManager.Instance?.RewardsSetSynchronizer))
+        {
+            return null;
+        }
         return ProceededRewards.FirstLive(Nodes.FindAll(Nodes.Root(), "NRewardsScreen"), Nodes.IsShown, n => n.GetInstanceId());
     }
 
