@@ -92,6 +92,9 @@ pub fn run(
     let mut summary = Summary::default();
     let mut previous: Option<Snapshot> = None;
     let mut repeats = 0u32;
+    let session = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis();
     for snapshot in frames {
         let outcome = tracker.observe(&snapshot);
         if let Some(p) = pending.as_mut() {
@@ -100,7 +103,15 @@ pub fn run(
         if outcome.done {
             if let Some(p) = pending.take() {
                 summary.transitions += 1;
-                learn(&mut learner, &cfg.model_dir, p, true, state_obs(&snapshot))?;
+                let run = format!("{session}:{}", summary.runs);
+                learn(
+                    &mut learner,
+                    &cfg.model_dir,
+                    &run,
+                    p,
+                    true,
+                    state_obs(&snapshot),
+                )?;
             }
             learner.update()?;
             summary.runs += 1;
@@ -161,7 +172,8 @@ pub fn run(
             && !stalled
         {
             summary.transitions += 1;
-            learn(&mut learner, &cfg.model_dir, p, false, state.clone())?;
+            let run = format!("{session}:{}", summary.runs);
+            learn(&mut learner, &cfg.model_dir, &run, p, false, state.clone())?;
         }
         summary.stalled += u64::from(stalled);
         let decision = learner.act(&state, &options, &mut rng);
@@ -197,11 +209,13 @@ pub fn run(
 fn learn(
     learner: &mut Learner,
     dir: &Path,
+    run: &str,
     p: Pending,
     done: bool,
     next_state: StateObs,
 ) -> Result<()> {
     let record = Record {
+        run: run.to_string(),
         snapshot: p.snapshot,
         chosen: p.decision.index,
         reward: p.reward,

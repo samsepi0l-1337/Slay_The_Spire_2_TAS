@@ -7,6 +7,7 @@ use sts2_tas::dataset::{FILE, MAX_BYTES, Record, append, load};
 
 fn record(chosen: usize, done: bool) -> Record {
     Record {
+        run: "1:0".into(),
         snapshot: combat(),
         chosen,
         reward: if done { -1.0 } else { 0.0 },

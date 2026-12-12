@@ -16,6 +16,10 @@ pub const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Record {
+    /// `<agent start ms>:<runs finished before>`; changes on `done` and on an agent restart, so a run cut off by a
+    /// restart is never merged with the next one.
+    #[serde(default)]
+    pub run: String,
     pub snapshot: Snapshot,
     pub chosen: usize,
     pub reward: f32,

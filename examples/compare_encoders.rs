@@ -1,7 +1,7 @@
 //! Offline encoder comparison on logged live play (`models/<character>/../frames.jsonl`, see `src/dataset.rs`).
 //!   cargo run --release --example compare_encoders -- models/frames.jsonl [more.jsonl ...]
 //! Both encoders are trained on the same runs to predict the discounted return of each decision state and scored on
-//! held-out runs (one in five, rotating across characters), over several seeds:
+//! held-out runs (every 5th finished run of each character), over several seeds:
 //! - flat (production `model::Agent`): every entity bag and the numerics go through one MLP to z.
 //! - self-first: character, deck, relics, potions and player numerics are encoded first into a "self" vector, then
 //!   combined with hand, enemies, powers and the screen/phase numerics.
@@ -31,22 +31,27 @@ struct Sample {
     ret: f32,
 }
 
-/// Discounted returns per finished run (a trailing run without `done` is still being played and is dropped). One run
-/// in five is held out, and the held-out position shifts every five runs so a five-character rotation does not put a
-/// single character in the test set.
+/// Discounted returns per finished run. A run ends at `done` or where the run id changes (an agent restart mid-run);
+/// runs without `done` (cut off, or still being played) are dropped. Every 5th finished run of each character is held
+/// out, so every character is in both sets.
 fn split(records: Vec<Record>) -> (Vec<Sample>, Vec<Sample>, usize) {
-    let mut runs: Vec<Vec<Record>> = vec![Vec::new()];
+    let mut runs: Vec<Vec<Record>> = Vec::new();
     for r in records {
-        let done = r.done;
-        runs.last_mut().unwrap().push(r);
-        if done {
-            runs.push(Vec::new());
+        match runs.last_mut() {
+            Some(run) if !run.last().unwrap().done && run.last().unwrap().run == r.run => {
+                run.push(r)
+            }
+            _ => runs.push(vec![r]),
         }
     }
     runs.retain(|run| run.last().is_some_and(|r| r.done));
     let count = runs.len();
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let (mut train, mut test) = (Vec::new(), Vec::new());
-    for (i, run) in runs.into_iter().enumerate() {
+    for run in runs {
+        let character = run[0].snapshot.character().unwrap_or("").to_string();
+        let nth = seen.entry(character).or_default();
+        *nth += 1;
         let mut ret = 0.0;
         let mut samples: Vec<Sample> = run
             .iter()
@@ -60,7 +65,7 @@ fn split(records: Vec<Record>) -> (Vec<Sample>, Vec<Sample>, usize) {
             })
             .collect();
         samples.reverse();
-        if i % 5 == 4 {
+        if (*nth).is_multiple_of(5) {
             test.extend(samples)
         } else {
             train.extend(samples)
@@ -201,7 +206,7 @@ fn main() -> Result<()> {
     }
     let (train, test, runs) = split(records);
     if test.is_empty() {
-        bail!("need at least 5 finished runs (have {runs})");
+        bail!("need 5 finished runs of some character (have {runs} runs)");
     }
     let mean = train.iter().map(|s| s.ret).sum::<f32>() / train.len() as f32;
     let baseline = test

@@ -91,6 +91,14 @@ fn live_loop_rotates_characters_updates_and_stops_after_all_clear() {
     assert_eq!(controls[1]["character"], "SILENT");
     assert_eq!(summary.commands, 7);
     assert_eq!(summary.runs, 2);
+    let logged = sts2_tas::dataset::load(&dir.path().join(sts2_tas::dataset::FILE)).unwrap();
+    for pair in logged.windows(2) {
+        assert_eq!(
+            pair[0].run != pair[1].run,
+            pair[0].done,
+            "run id changes exactly after done"
+        );
+    }
     assert!(!summary.cleared, "IRONCLAD has not cleared yet");
     assert_eq!(summary.characters["IRONCLAD"].runs, 1);
     assert_eq!(summary.characters["SILENT"].clears, 1);
