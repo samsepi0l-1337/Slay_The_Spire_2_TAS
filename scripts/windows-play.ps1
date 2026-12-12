@@ -1,7 +1,9 @@
-# Build + sign + deploy the Harmony mod, launch Slay the Spire 2, then let the Rust agent play and learn.
+# Build + sign + deploy the Harmony mod, ask the desktop launcher to start Slay the Spire 2, then let the Rust agent play.
 #   powershell -File scripts\windows-play.ps1 -Characters all
-#   -ManualLaunch: do not kill/launch the game (remote interactive launch fails with 0xC0000142); wait for the player to
-#   quit it so the mod DLL unlocks, deploy, then wait for the relaunched game's pipe.
+#   -ManualLaunch: do not kill the game; wait for it to be closed (by the player or windows-restart.ps1) so the mod DLL
+#   unlocks, deploy, then wait for the relaunched game's pipe.
+# The game is started by scripts\windows-launcher.ps1 in the desktop session (see there why remote launches fail); this
+# script installs it in the Startup folder. Without it running, start the game by hand.
 param(
     [string]$Characters = "all",
     [string]$ModelDir = "models",
@@ -49,14 +51,18 @@ Copy-Item "bridge\Sts2TasMod\Sts2TasMod.json" $gameMods -Force
 $signed = Set-AuthenticodeSignature -FilePath (Join-Path $gameMods "Sts2TasMod.dll") -Certificate $cert
 Write-Output ("signed " + $signed.Status)
 
-if ($ManualLaunch) {
-    Write-Output "=== start Slay the Spire 2 on the desktop now ==="
-} else {
-    Write-Output "=== launch game in the console session ==="
-    schtasks /Create /TN STS2TasLaunch /TR "cmd.exe /c start steam://rungameid/2868840" /SC ONCE /ST 23:59 /F /IT | Out-Null
-    schtasks /Run /TN STS2TasLaunch | Out-Null
+$startup = Join-Path $env:USERPROFILE "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
+$launcher = Join-Path $PSScriptRoot "windows-launcher.ps1"
+Set-Content (Join-Path $startup "sts2-launcher.cmd") `
+    "start `"`" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -ModelDir `"$ModelDir`""
+New-Item -ItemType Directory -Force -Path $ModelDir | Out-Null
+New-Item -ItemType File -Force -Path (Join-Path $ModelDir "launch.request") | Out-Null
+Write-Output "=== launch requested ==="
+# It cannot be started from here (that is the point of it); say so instead of silently waiting for the pipe.
+if (-not (Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like "*windows-launcher.ps1*" })) {
+    Write-Output "launcher not running: run sts2-launcher.cmd from $startup once, or start Slay the Spire 2 by hand"
 }
-$deadline = (Get-Date).AddMinutes($(if ($ManualLaunch) { 60 } else { 3 }))
+$deadline = (Get-Date).AddMinutes(60)
 while (-not ([IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*sts2-tas" })) {
     if ((Get-Date) -gt $deadline) { throw "named pipe sts2-tas did not appear" }
     Start-Sleep -Seconds 2

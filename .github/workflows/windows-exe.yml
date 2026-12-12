@@ -11,6 +11,7 @@ on:
       - "tests/**"
       - "data/fixtures/**"
       - "bridge/**"
+      - "scripts/**"
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -43,3 +44,7 @@ jobs:
 
       - name: Bridge unit tests (Godot-free logic)
         run: dotnet test bridge/Sts2TasMod.Tests -c Release
+
+      - name: Launcher script tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/windows-launcher.tests.ps1
