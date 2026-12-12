@@ -111,16 +111,19 @@ pub fn gae(
     (advantages, returns)
 }
 
-/// Samples an index from a probability vector.
+/// Samples an index from a probability vector; zero-probability entries are never returned.
 pub fn sample(probs: &[f32], rng: &mut impl Rng) -> usize {
     let mut draw = rng.random::<f32>() * probs.iter().sum::<f32>();
     for (index, p) in probs.iter().enumerate() {
-        draw -= p;
-        if draw <= 0.0 {
+        if draw < *p {
             return index;
         }
+        draw -= p;
     }
-    probs.len() - 1
+    probs
+        .iter()
+        .rposition(|p| *p > 0.0)
+        .unwrap_or(probs.len() - 1)
 }
 
 impl Learner {
@@ -209,35 +212,37 @@ impl Learner {
         let next_states: Vec<&StateObs> = batch.iter().map(|t| &t.next_state).collect();
         let z = self.agent.encode(&states);
         let target = self.agent.encode_target(&next_states);
-        let mut policy_terms = Vec::with_capacity(batch.len());
-        let mut entropy_terms = Vec::with_capacity(batch.len());
-        let mut predicted = Vec::with_capacity(batch.len());
-        for (t, transition) in batch.iter().enumerate() {
-            let zt = z.get(t as i64);
-            let refs: Vec<&ActionObs> = transition.options.iter().collect();
-            let options = self.agent.options(&refs);
-            let logp_all = self
-                .agent
-                .logits(&zt, &options)
-                .log_softmax(-1, Kind::Float);
-            let logp = logp_all.get(transition.chosen as i64);
-            let ratio = (logp - f64::from(transition.logp)).exp();
-            let a = f64::from(adv[t]);
-            let clipped = ratio.clamp(1.0 - self.cfg.clip, 1.0 + self.cfg.clip) * a;
-            policy_terms.push(-(ratio * a).minimum(&clipped));
-            entropy_terms.push(-(logp_all.exp() * &logp_all).sum(Kind::Float));
-            predicted.push(
-                self.agent
-                    .predict(&zt, &options.get(transition.chosen as i64)),
-            );
-        }
-        let policy_loss = Tensor::stack(&policy_terms, 0).mean(Kind::Float);
-        let entropy = Tensor::stack(&entropy_terms, 0).mean(Kind::Float);
+        let sets: Vec<&[ActionObs]> = batch.iter().map(|t| t.options.as_slice()).collect();
+        let (options, legal) = self.agent.padded_options(&sets);
+        let logp_all = self
+            .agent
+            .batch_logits(&z, &options)
+            .masked_fill(&legal.logical_not(), -1e9)
+            .log_softmax(-1, Kind::Float);
+        let chosen: Vec<i64> = batch.iter().map(|t| t.chosen as i64).collect();
+        let chosen = Tensor::from_slice(&chosen).to_device(device).unsqueeze(1);
+        let logp = logp_all.gather(1, &chosen, false).squeeze_dim(1);
+        let old: Vec<f32> = batch.iter().map(|t| t.logp).collect();
+        let ratio = (logp - Tensor::from_slice(&old).to_device(device)).exp();
+        let a = Tensor::from_slice(adv).to_device(device);
+        let clipped = ratio.clamp(1.0 - self.cfg.clip, 1.0 + self.cfg.clip) * &a;
+        let policy_loss = (-(&ratio * &a).minimum(&clipped)).mean(Kind::Float);
+        let entropy = -(logp_all.exp() * &logp_all)
+            .sum_dim_intlist([1i64].as_slice(), false, Kind::Float)
+            .mean(Kind::Float);
+        let picked = options
+            .gather(
+                1,
+                &chosen
+                    .unsqueeze(2)
+                    .expand([-1, 1, options.size()[2]], false),
+                false,
+            )
+            .squeeze_dim(1);
+        let predicted = self.agent.predict(&z, &picked);
         let returns = Tensor::from_slice(returns).to_device(device);
         let value_loss = (self.agent.value(&z) - returns).square().mean(Kind::Float);
-        let jepa_loss = (Tensor::stack(&predicted, 0) - target)
-            .square()
-            .mean(Kind::Float);
+        let jepa_loss = (predicted - target).square().mean(Kind::Float);
         let loss = &policy_loss + &value_loss * self.cfg.value_coef
             - &entropy * self.cfg.entropy_coef
             + &jepa_loss * self.cfg.jepa_coef;

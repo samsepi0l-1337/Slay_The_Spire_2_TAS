@@ -11,6 +11,10 @@
 - [x] Per-character curriculum and model directories (`src/curriculum.rs`).
 - [x] Live loop, status/run logs, TCP + Windows named pipe transport, CLI `play`/`smoke`.
 - [x] e2e: real binary plays over TCP against a bridge stand-in; in-process two-character run with rotation and updates.
+- [x] Property tests (`tests/properties.rs`, proptest): sampler, GAE terminal cut, curriculum rotation (locked
+  requests kept), reward tracker (loading-transparent, one terminal outcome per run), snapshot slot validation and
+  encoder shapes, frame ordering, token range, batched vs per-state logits. Found and fixed: a zero draw picked a
+  zero-probability option. Bridge (C#) fixes need the game's Godot types and are not property-tested.
 - [x] Coverage: 100% lines and functions (`cargo llvm-cov`), clippy `-D warnings` clean.
 
 ## Done (bridge, compiled on Windows against v0.111.1)

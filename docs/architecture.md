@@ -43,6 +43,10 @@ duplicate and out-of-order frames are dropped (fail closed).
 - Loss: clipped PPO (ε 0.2) + 0.5·value − 0.01·entropy + 0.5·JEPA, Adam 3e-4, grad-norm 0.5, GAE (γ 0.99, λ 0.95).
 - Online: every 128 transitions (and at each run end) the weights update in place and are saved
   (`models/<character>/agent.safetensors`, `target.safetensors`, `meta.json`).
+- Each epoch is one batched pass: option sets are padded to the widest state and masked (−1e9 logits), so a 128-step
+  update is a constant number of kernels (Mac CPU: 2.5–3.7 s per-transition loop → 0.09–0.49 s). `act` is ~0.2 ms; live
+  wall time is dominated by `--delay` (0.5 s) and game animations, not by the learner.
+- Sampling never returns a zero-probability option (property-tested).
 
 ## 4. Rewards (`src/outcome.rs`)
 

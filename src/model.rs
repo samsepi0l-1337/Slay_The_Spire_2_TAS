@@ -191,11 +191,42 @@ impl Agent {
 
     /// Logits [N] for options of one state, given z [latent].
     pub fn logits(&self, z: &Tensor, options: &Tensor) -> Tensor {
-        let n = options.size()[0];
-        let zs = z.unsqueeze(0).expand([n, self.cfg.latent], false);
+        self.batch_logits(&z.unsqueeze(0), &options.unsqueeze(0))
+            .squeeze_dim(0)
+    }
+
+    /// Logits [B, N] for padded options [B, N, width] of B states z [B, latent].
+    pub fn batch_logits(&self, z: &Tensor, options: &Tensor) -> Tensor {
+        let size = options.size();
+        let zs = z
+            .unsqueeze(1)
+            .expand([size[0], size[1], self.cfg.latent], false);
         self.policy
-            .forward(&Tensor::cat(&[zs, options.shallow_clone()], 1))
-            .squeeze_dim(1)
+            .forward(&Tensor::cat(&[zs, options.shallow_clone()], -1))
+            .squeeze_dim(-1)
+    }
+
+    /// Options of B states padded to the widest one: features [B, N, width] and legality mask [B, N].
+    pub fn padded_options(&self, sets: &[&[ActionObs]]) -> (Tensor, Tensor) {
+        let width = sets.iter().map(|s| s.len()).max().unwrap_or(0);
+        let pad = ActionObs {
+            numeric: vec![0.0; ACTION_DIM],
+            token: 0,
+        };
+        let flat: Vec<&ActionObs> = sets
+            .iter()
+            .flat_map(|s| s.iter().chain(std::iter::repeat_n(&pad, width - s.len())))
+            .collect();
+        let legal: Vec<bool> = sets
+            .iter()
+            .flat_map(|s| (0..width).map(move |i| i < s.len()))
+            .collect();
+        let b = sets.len() as i64;
+        let features = self.options(&flat).view([b, width as i64, -1]);
+        let mask = Tensor::from_slice(&legal)
+            .view([b, width as i64])
+            .to_device(self.device());
+        (features, mask)
     }
 
     pub fn value(&self, z: &Tensor) -> Tensor {
