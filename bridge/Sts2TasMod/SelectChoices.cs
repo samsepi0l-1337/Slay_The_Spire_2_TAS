@@ -17,8 +17,10 @@ namespace Sts2TasMod;
 internal static class SelectChoices
 {
     private static readonly string[] SkipButtons = ["NCardRewardAlternativeButton", "NChoiceSelectionSkipButton", "NSkipButton"];
-    private static ulong? _closedRewards;
-    private static long _closedAtMs;
+    /// Rewards screens we proceeded from. The game instantiates a new NRewardsScreen per rewards set and frees the old
+    /// one in AfterOverlayClosed, so a proceeded instance never becomes live again (live: a 10 s window expired during a
+    /// slow map travel and the closing screen's button raised "not currently viewing any reward set").
+    private static readonly HashSet<ulong> ProceededRewards = [];
 
     internal static List<Dictionary<string, object?>> Capture(bool awaitingConfirm)
     {
@@ -189,17 +191,8 @@ internal static class SelectChoices
     /// Clicking a button on that closing screen raises "not currently viewing any reward set".
     internal static Node? LiveRewardsScreen()
     {
-        if (Nodes.FindType(Nodes.Root(), "NRewardsScreen") is not Node rewards || !Nodes.IsShown(rewards))
-        {
-            _closedRewards = null;
-            return null;
-        }
-        if (_closedRewards == rewards.GetInstanceId() && System.Environment.TickCount64 - _closedAtMs < 10000)
-        {
-            return null;
-        }
-        _closedRewards = null;
-        return rewards;
+        return Nodes.FindAll(Nodes.Root(), "NRewardsScreen")
+            .FirstOrDefault(rewards => Nodes.IsShown(rewards) && !ProceededRewards.Contains(rewards.GetInstanceId()));
     }
 
     /// False for reward buttons that belong to a rewards screen we already proceeded from.
@@ -219,8 +212,7 @@ internal static class SelectChoices
     {
         if (screen is not null)
         {
-            _closedRewards = screen.GetInstanceId();
-            _closedAtMs = System.Environment.TickCount64;
+            ProceededRewards.Add(screen.GetInstanceId());
         }
     }
 
