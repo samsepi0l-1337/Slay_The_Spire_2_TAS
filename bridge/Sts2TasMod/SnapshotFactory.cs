@@ -106,7 +106,9 @@ public static class SnapshotFactory
     private static List<Dictionary<string, object?>> LegalActions(Player player, CardPile hand, List<Dictionary<string, object?>> enemies, bool playPhase)
     {
         var actions = new List<Dictionary<string, object?>>();
-        if (!playPhase)
+        // Live: a card offered while earlier plays still resolved was re-sent on stale energy (EnergyCostTooHigh) and
+        // the queued PlayCardAction ended Canceled; wait for the queue to drain before offering the next play.
+        if (!playPhase || RunManager.Instance?.ActionQueueSet is { IsEmpty: false })
         {
             return actions;
         }
