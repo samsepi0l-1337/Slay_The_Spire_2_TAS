@@ -37,3 +37,18 @@ public class RewardSyncTests
         Assert.True(RewardSync.AnyOpen(new object()));
     }
 }
+
+public class RewardPlanTests
+{
+    [Fact]
+    public void ClosedSetStillOffersProceed()
+    {
+        Assert.Equal([("proceed", "PROCEED")], RewardPlan.Choices(false, ["gold"]));
+    }
+
+    [Fact]
+    public void OpenSetOffersEachRewardThenProceed()
+    {
+        Assert.Equal([("gold", "GOLD"), ("card_reward", "CARD_REWARD"), ("proceed", "PROCEED")], RewardPlan.Choices(true, ["gold", "card_reward"]));
+    }
+}

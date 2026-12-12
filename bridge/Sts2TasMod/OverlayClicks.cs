@@ -262,6 +262,10 @@ internal static class OverlayClicks
 
     private static bool ClickUnclaimedReward()
     {
+        if (!SelectChoices.RewardsOffered())
+        {
+            return false;
+        }
         foreach (var node in Nodes.FindAll(Nodes.Root(), "NRewardButton"))
         {
             var id = RewardId(node);
