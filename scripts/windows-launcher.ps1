@@ -16,9 +16,9 @@ function Invoke-LaunchRequest([string]$Request, [string]$Log, [scriptblock]$Laun
 }
 
 if ($MyInvocation.InvocationName -ne ".") {
-    $Repo = Split-Path -Parent $PSScriptRoot
-    $request = Join-Path $Repo "$ModelDir\launch.request"
-    $log = Join-Path $Repo "$ModelDir\launcher.log"
+    $dir = if ([IO.Path]::IsPathRooted($ModelDir)) { $ModelDir } else { Join-Path (Split-Path -Parent $PSScriptRoot) $ModelDir }
+    $request = Join-Path $dir "launch.request"
+    $log = Join-Path $dir "launcher.log"
     while ($true) {
         $null = Invoke-LaunchRequest $request $log { Start-Process "steam://rungameid/2868840" } `
             { [bool](Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) }
