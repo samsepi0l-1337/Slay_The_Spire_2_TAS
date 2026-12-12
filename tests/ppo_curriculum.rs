@@ -10,6 +10,9 @@ use sts2_tas::ppo::{Learner, PpoConfig, Transition, gae, sample};
 use sts2_tas::transport::{action_line, connect, control_line, frames};
 use tch::Device;
 
+/// The torch RNG is global: agents built by parallel tests would shift the seeded test's initial weights.
+static TORCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn gae_discounts_and_stops_at_done() {
     let (adv, ret) = gae(
@@ -69,6 +72,7 @@ fn transitions(n: usize, reward_first: f32, probs: &[f32]) -> Vec<Transition> {
 
 #[test]
 fn learner_updates_online_and_shifts_policy_towards_rewarded_option() {
+    let _torch = TORCH.lock().unwrap();
     tch::manual_seed(3);
     let dir = tempfile::tempdir().unwrap();
     let cfg = PpoConfig {
@@ -190,6 +194,7 @@ fn transport_lines_tcp_round_trip_and_errors() {
 
 #[test]
 fn save_reports_meta_write_failure() {
+    let _torch = TORCH.lock().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (learner, _) = Learner::load_or_new(dir.path(), PpoConfig::default(), Device::Cpu).unwrap();
     std::fs::create_dir_all(dir.path().join("meta.json")).unwrap();
