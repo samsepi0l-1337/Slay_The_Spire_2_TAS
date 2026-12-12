@@ -1,3 +1,4 @@
+using System.Reflection;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Models;
@@ -43,10 +44,8 @@ internal static class RoomChoices
         }
         if (Shown(NRun.Instance?.TreasureRoom) is NTreasureRoom treasure)
         {
-            var holders = RelicHolders(treasure);
-            var choices = holders.Count == 0
-                ? [new Dictionary<string, object?> { ["kind"] = "chest", ["id"] = "CHEST" }]
-                : holders.Select(h => new Dictionary<string, object?> { ["kind"] = "relic", ["id"] = RelicId(h) }).ToList();
+            var choices = TreasurePlan.Choices(ChestOpened(treasure), RelicHolders(treasure).Select(RelicId))
+                .Select(c => new Dictionary<string, object?> { ["kind"] = c.Kind, ["id"] = c.Id }).ToList();
             var actions = choices.Select((_, i) => Action("choose_reward", "choice_slot", i)).ToList();
             actions.Add(Leave());
             return new World("treasure", choices, actions);
@@ -155,7 +154,7 @@ internal static class RoomChoices
     private static void Treasure(NTreasureRoom room, int? slot)
     {
         var holders = RelicHolders(room);
-        if (slot is not null && holders.Count == 0 && room.GetNodeOrNull<Node>("Chest") is Node chest)
+        if (slot is not null && !ChestOpened(room) && room.GetNodeOrNull<Node>("Chest") is Node chest)
         {
             _ = Nodes.ClickControl(chest) || Nodes.ForceClickRaw(chest);
             GD.Print("Sts2TasMod treasure open chest");
@@ -171,16 +170,32 @@ internal static class RoomChoices
         GD.Print("Sts2TasMod treasure proceed");
     }
 
+    /// Relic holders exist (enabled, visible) before the chest opens but have no model yet; reading it threw
+    /// "Model was accessed before it was set" on every frame (live: 1245 failed snapshots, nothing offered).
     private static List<NTreasureRoomRelicHolder> RelicHolders(NTreasureRoom room)
     {
         return Nodes.FindAll(room, "NTreasureRoomRelicHolder").OfType<NTreasureRoomRelicHolder>()
-            .Where(holder => holder.IsEnabled && holder.Visible).ToList();
+            .Where(holder => holder.IsEnabled && holder.Visible && RelicId(holder) is not null).ToList();
     }
 
-    private static string RelicId(NTreasureRoomRelicHolder holder)
+    private static string? RelicId(NTreasureRoomRelicHolder holder)
     {
-        var relic = holder.Relic?.GetType().GetProperty("Model")?.GetValue(holder.Relic) as RelicModel;
-        return relic?.Id.Entry ?? "RELIC";
+        try
+        {
+            return holder.Relic?.Model?.Id.Entry;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// NTreasureRoom._hasChestBeenOpened (set by OpenChest after the Chest button is released); if a game update renames
+    /// it, relics with a model mean the chest is open.
+    private static bool ChestOpened(NTreasureRoom room)
+    {
+        var field = room.GetType().GetField("_hasChestBeenOpened", BindingFlags.Instance | BindingFlags.NonPublic);
+        return field is null ? RelicHolders(room).Count > 0 : field.GetValue(room) is true;
     }
 
     private static Dictionary<string, object?> Action(string type, string key, int slot)

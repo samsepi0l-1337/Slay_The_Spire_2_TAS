@@ -152,7 +152,8 @@ internal static class OverlayClicks
 
     private static bool IsSelectOverlay(string name)
     {
-        return SelectScreens.Contains(name) || name.Contains("Select", StringComparison.Ordinal);
+        // NCrystalSphereScreen (Crystal Sphere event) is a choice overlay too, but its name has no "Select".
+        return SelectScreens.Contains(name) || name.Contains("Select", StringComparison.Ordinal) || name == "NCrystalSphereScreen";
     }
 
     private static bool IsGridSelect(string? name)
