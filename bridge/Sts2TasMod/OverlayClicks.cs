@@ -135,7 +135,7 @@ internal static class OverlayClicks
                 return;
             }
             ClickedRewards.Clear();
-            if (ClickProceed())
+            if (ClickProceed(SelectChoices.LiveRewardsScreen()))
             {
                 return;
             }
@@ -146,7 +146,7 @@ internal static class OverlayClicks
             GD.PrintErr($"Sts2TasMod ClaimRewards: {ex.Message}");
             ClickedRewards.Clear();
             _gridPick = null;
-            _ = ClickProceed();
+            _ = ClickProceed(null);
         }
     }
 
@@ -282,7 +282,7 @@ internal static class OverlayClicks
     internal static bool ProceedRewards()
     {
         var screen = SelectChoices.LiveRewardsScreen();
-        if (!ClickProceed())
+        if (!ClickProceed(screen))
         {
             return false;
         }
@@ -291,9 +291,11 @@ internal static class OverlayClicks
         return true;
     }
 
-    private static bool ClickProceed()
+    /// Proceed inside the live rewards screen when there is one, so a closing screen's button is never pressed
+    /// (a new screen can be shown while the proceeded one animates out).
+    private static bool ClickProceed(Node? screen)
     {
-        if (Nodes.ClickFirstVisible("NProceedButton") || Nodes.ClickFirstShown("NProceedButton"))
+        if (Nodes.ClickFirstVisible("NProceedButton", screen) || Nodes.ClickFirstShown("NProceedButton", screen))
         {
             GD.Print("Sts2TasMod reward proceed");
             return true;
