@@ -10,7 +10,7 @@ learning target). Reference handlers: MegaCrit `AutoSlay` (`CombatRoomHandler`, 
 | Combat | each playable card × live target, each potion × target (not queued / used in the last 3 s), `end_turn`; nothing while `RunManager.ActionQueueSet` is still resolving earlier plays (except an open in-hand selection) | `PlayCardAction`, `PotionModel.EnqueueManualUse`, `PlayerCmd.EndTurn` |
 | In-combat pile select (`NCombatPileCardSelectScreen`) | each card (press toggles) + `confirm` once `%Confirm` is enabled | holder Pressed, `%Confirm` |
 | Hand select (Armaments etc.) | hand holder | `HandSelect` press + `%SelectModeConfirmButton` |
-| Rewards list | each unclaimed reward button (gold/potion/card/relic) + proceed (skip the rest); a proceeded screen instance is never offered again (the game builds a new one per rewards set), and no screen is offered while `RewardsSetSynchronizer` has no open rewards set | `NRewardButton` click, `NProceedButton` |
+| Rewards list | each unclaimed reward button (gold/potion/card/relic) + proceed (skip the rest); a proceeded screen instance is never offered again (the game builds a new one per rewards set), and reward buttons are offered only while `RewardsSetSynchronizer` has an open rewards set (proceed always) | `NRewardButton` click, `NProceedButton` |
 | Card reward | each offered card + skip | `NCardHolder` Pressed, `UI/RewardAlternatives` |
 | Deck select (shop removal, rest SMITH, transform, events) | each card in the grid + skip when the screen allows it | holder Pressed, then preview confirm |
 | Potion slots full | `discard_potion` per slot out of combat | `PotionModel.Discard()` |

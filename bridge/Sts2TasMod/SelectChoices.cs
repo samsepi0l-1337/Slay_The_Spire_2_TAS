@@ -54,10 +54,7 @@ internal static class SelectChoices
             }
             return cards;
         }
-        var buttons = RewardButtons();
-        var rewards = buttons.Select(b => Choice(RewardKind(b), RewardKind(b).ToUpperInvariant())).ToList();
-        rewards.Add(Choice("proceed", "PROCEED"));
-        return rewards;
+        return RewardPlan.Choices(RewardsOffered(), RewardButtons().Select(RewardKind)).Select(c => Choice(c.Kind, c.Id)).ToList();
     }
 
     /// Returns null when the slot does not address a learnable choice so the legacy claim flow runs.
@@ -216,10 +213,6 @@ internal static class SelectChoices
     /// Clicking a button on that closing screen raises "not currently viewing any reward set".
     internal static Node? LiveRewardsScreen()
     {
-        if (!RewardSync.AnyOpen(RunManager.Instance?.RewardsSetSynchronizer))
-        {
-            return null;
-        }
         return ProceededRewards.FirstLive(Nodes.FindAll(Nodes.Root(), "NRewardsScreen"), Nodes.IsShown, n => n.GetInstanceId());
     }
 
@@ -236,6 +229,8 @@ internal static class SelectChoices
         return true;
     }
 
+    internal static bool RewardsOffered() => RewardSync.AnyOpen(RunManager.Instance?.RewardsSetSynchronizer);
+
     internal static void MarkProceeded(Node? screen)
     {
         if (screen is not null)
@@ -244,9 +239,12 @@ internal static class SelectChoices
         }
     }
 
+    /// Reward buttons are clickable only while the game offers a rewards set (RewardSync); the screen itself stays live
+    /// so its proceed button still works once every reward was taken (live: after the last card reward the set closed,
+    /// the whole screen was hidden and the run waited on it for 275 decisions).
     private static List<NRewardButton> RewardButtons()
     {
-        return Nodes.FindAll(Nodes.Root(), "NRewardButton").OfType<NRewardButton>()
+        return !RewardsOffered() ? [] : Nodes.FindAll(Nodes.Root(), "NRewardButton").OfType<NRewardButton>()
             .Where(b => Nodes.IsShown(b) && b.IsEnabled && !OverlayClicks.IsClaimed(b) && OnLiveRewards(b)).ToList();
     }
 
