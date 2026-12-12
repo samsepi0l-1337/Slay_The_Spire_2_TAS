@@ -40,3 +40,6 @@ jobs:
 
       - name: Build bridge fixture server
         run: dotnet build bridge/Sts2TelemetryBridge/Sts2TelemetryBridge.csproj -c Release
+
+      - name: Bridge unit tests (Godot-free logic)
+        run: dotnet test bridge/Sts2TasMod.Tests -c Release

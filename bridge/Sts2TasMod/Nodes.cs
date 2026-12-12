@@ -24,9 +24,9 @@ internal static class Nodes
         return ClickControl(FindName(root, name));
     }
 
-    internal static bool ClickFirstVisible(string typeName)
+    internal static bool ClickFirstVisible(string typeName, Node? within = null)
     {
-        foreach (var node in FindAll((Engine.GetMainLoop() as SceneTree)?.Root, typeName))
+        foreach (var node in FindAll(within ?? (Engine.GetMainLoop() as SceneTree)?.Root, typeName))
         {
             if (ClickControl(node))
             {
@@ -36,9 +36,9 @@ internal static class Nodes
         return false;
     }
 
-    internal static bool ClickFirstShown(string typeName)
+    internal static bool ClickFirstShown(string typeName, Node? within = null)
     {
-        foreach (var node in FindAll((Engine.GetMainLoop() as SceneTree)?.Root, typeName))
+        foreach (var node in FindAll(within ?? (Engine.GetMainLoop() as SceneTree)?.Root, typeName))
         {
             if (ForceClickRaw(node))
             {

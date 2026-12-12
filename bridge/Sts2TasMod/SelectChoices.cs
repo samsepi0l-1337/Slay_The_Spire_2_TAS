@@ -17,8 +17,7 @@ namespace Sts2TasMod;
 internal static class SelectChoices
 {
     private static readonly string[] SkipButtons = ["NCardRewardAlternativeButton", "NChoiceSelectionSkipButton", "NSkipButton"];
-    private static ulong? _closedRewards;
-    private static long _closedAtMs;
+    private static readonly ProceededScreens ProceededRewards = new();
 
     internal static List<Dictionary<string, object?>> Capture(bool awaitingConfirm)
     {
@@ -189,17 +188,7 @@ internal static class SelectChoices
     /// Clicking a button on that closing screen raises "not currently viewing any reward set".
     internal static Node? LiveRewardsScreen()
     {
-        if (Nodes.FindType(Nodes.Root(), "NRewardsScreen") is not Node rewards || !Nodes.IsShown(rewards))
-        {
-            _closedRewards = null;
-            return null;
-        }
-        if (_closedRewards == rewards.GetInstanceId() && System.Environment.TickCount64 - _closedAtMs < 10000)
-        {
-            return null;
-        }
-        _closedRewards = null;
-        return rewards;
+        return ProceededRewards.FirstLive(Nodes.FindAll(Nodes.Root(), "NRewardsScreen"), Nodes.IsShown, n => n.GetInstanceId());
     }
 
     /// False for reward buttons that belong to a rewards screen we already proceeded from.
@@ -219,8 +208,7 @@ internal static class SelectChoices
     {
         if (screen is not null)
         {
-            _closedRewards = screen.GetInstanceId();
-            _closedAtMs = System.Environment.TickCount64;
+            ProceededRewards.Add(screen.GetInstanceId());
         }
     }
 
