@@ -39,7 +39,7 @@
 - `src/cli.rs`: `play` and `smoke` commands.
 - `bridge/Sts2TasMod/`: Harmony mod: snapshots (`SnapshotFactory`, `PlayerState`, `RunFlow`), learnable options
   (`SelectChoices`, `RoomChoices`, `PotionActions`), command apply (`CommandRunner`), menus (`MenuNav`, `CharacterPick`).
-- `bridge/Sts2TasMod.Tests/`: xunit tests for Godot-free bridge logic (`ProceededScreens`).
+- `bridge/Sts2TasMod.Tests/`: xunit tests for Godot-free bridge logic (`ProceededScreens`, `RewardSync`).
 - `bridge/Sts2TelemetryBridge/`: fixture TCP `pipe-serve` producer.
 - `scripts/windows-play.ps1`, `scripts/windows-watch.ps1`, `scripts/windows-launcher.ps1` (desktop-session game
   launcher), `scripts/windows-restart.ps1` (round end: redeploy + relaunch): Windows live session; `scripts/dev-env.sh`: macOS libtorch.
