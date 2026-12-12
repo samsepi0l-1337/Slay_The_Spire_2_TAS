@@ -43,7 +43,7 @@
 - `bridge/Sts2TasMod.Tests/`: xunit tests for Godot-free bridge logic (`ProceededScreens`, `RewardSync`, `TreasurePlan`).
 - `bridge/Sts2TelemetryBridge/`: fixture TCP `pipe-serve` producer.
 - `scripts/windows-play.ps1`, `scripts/windows-watch.ps1`, `scripts/windows-launcher.ps1` (desktop-session game
-  launcher), `scripts/windows-restart.ps1` (round end: redeploy + relaunch): Windows live session; `scripts/dev-env.sh`: macOS libtorch.
+  launcher), `scripts/windows-restart.ps1` (round end: redeploy + relaunch), `scripts/windows-deploy.ps1` (deploy retry): Windows live session; `scripts/dev-env.sh`: macOS libtorch.
 - `.github/workflows/windows-exe.yml`: Windows fmt, clippy, tests, smoke, bridge fixture build.
 
 ## Project

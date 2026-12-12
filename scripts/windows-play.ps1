@@ -33,8 +33,11 @@ Write-Output "=== build agent and mod ==="
 $ErrorActionPreference = "Continue"
 cargo build --release 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
-dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release 2>&1 | ForEach-Object { "$_" }
-if ($LASTEXITCODE -ne 0) { throw "mod build failed" }
+. (Join-Path $PSScriptRoot "windows-deploy.ps1")
+Invoke-DeployWhenClosed `
+    { dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release 2>&1 | ForEach-Object { "$_" } } `
+    { [bool](Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) } `
+    { while (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 } }
 $ErrorActionPreference = "Stop"
 
 $gameMods = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2\mods\Sts2TasMod"

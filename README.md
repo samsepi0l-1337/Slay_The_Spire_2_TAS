@@ -31,7 +31,8 @@ start the game and starts the agent. The game can only be started inside the pla
 scheduled tasks fail with `0xC0000142`; `steam.exe` from ssh runs it in session 0 and closes the desktop Steam), so
 `windows-play.ps1` installs `scripts/windows-launcher.ps1` in the Startup folder: it watches `models/launch.request` and
 opens `steam://rungameid/2868840`. Run `sts2-launcher.cmd` from the Startup folder once (or log in again). With
-`-ManualLaunch` it waits for the game to be closed instead of killing it; `scripts/windows-restart.ps1` ends a live round
+`-ManualLaunch` it waits for the game to be closed instead of killing it (and again if the game is relaunched before
+the new mod is deployed); `scripts/windows-restart.ps1` ends a live round
 by arming that redeploy task and closing the game, so the next round runs the rebuilt mod. `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
 
 ## Safety
