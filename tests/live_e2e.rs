@@ -193,6 +193,12 @@ fn stalled_screen_is_not_learned_from() {
     assert_eq!(summary.commands, u64::from(STALL_LIMIT) + 10);
     assert_eq!(summary.stalled, 10);
     assert_eq!(summary.transitions, u64::from(STALL_LIMIT) - 1);
+    let logged = sts2_tas::dataset::load(&dir.path().join(sts2_tas::dataset::FILE)).unwrap();
+    assert_eq!(
+        logged.len() as u64,
+        summary.transitions,
+        "every learned transition is logged"
+    );
 }
 
 #[test]

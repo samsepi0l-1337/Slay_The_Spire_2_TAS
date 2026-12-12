@@ -36,6 +36,7 @@
 - `src/curriculum.rs`: character rotation and per-character model directories.
 - `src/transport.rs`: named pipe / TCP transport, command lines.
 - `src/live.rs`: live play loop, status and run logs.
+- `src/dataset.rs`: decision log (`frames.jsonl`) for offline evaluation; `examples/compare_encoders.rs` uses it.
 - `src/cli.rs`: `play` and `smoke` commands.
 - `bridge/Sts2TasMod/`: Harmony mod: snapshots (`SnapshotFactory`, `PlayerState`, `RunFlow`), learnable options
   (`SelectChoices`, `RoomChoices`, `PotionActions`), command apply (`CommandRunner`), menus (`MenuNav`, `CharacterPick`).

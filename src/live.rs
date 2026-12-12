@@ -14,6 +14,7 @@ use serde_json::json;
 use tch::Device;
 
 use crate::curriculum::{Curriculum, Stats};
+use crate::dataset::{self, Record};
 use crate::encode::{ActionObs, StateObs, action_obs, state_obs};
 use crate::outcome::RewardTracker;
 use crate::ppo::{Decision, Learner, PpoConfig, Transition};
@@ -47,6 +48,7 @@ pub struct Summary {
 }
 
 struct Pending {
+    snapshot: Snapshot,
     state: StateObs,
     options: Vec<ActionObs>,
     decision: Decision,
@@ -98,7 +100,7 @@ pub fn run(
         if outcome.done {
             if let Some(p) = pending.take() {
                 summary.transitions += 1;
-                learner.record(transition(p, true, state_obs(&snapshot)))?;
+                learn(&mut learner, &cfg.model_dir, p, true, state_obs(&snapshot))?;
             }
             learner.update()?;
             summary.runs += 1;
@@ -159,7 +161,7 @@ pub fn run(
             && !stalled
         {
             summary.transitions += 1;
-            learner.record(transition(p, false, state.clone()))?;
+            learn(&mut learner, &cfg.model_dir, p, false, state.clone())?;
         }
         summary.stalled += u64::from(stalled);
         let decision = learner.act(&state, &options, &mut rng);
@@ -170,7 +172,8 @@ pub fn run(
         }
         summary.commands += 1;
         write_status(&cfg.model_dir, &snapshot, &summary, &learner, Some(action))?;
-        pending = (!stalled).then_some(Pending {
+        pending = (!stalled).then(|| Pending {
+            snapshot: snapshot.clone(),
             state,
             options,
             decision,
@@ -190,8 +193,22 @@ pub fn run(
     Ok(summary)
 }
 
-fn transition(p: Pending, done: bool, next_state: StateObs) -> Transition {
-    Transition {
+/// Logs the decision for offline evaluation (`dataset`), then learns from it.
+fn learn(
+    learner: &mut Learner,
+    dir: &Path,
+    p: Pending,
+    done: bool,
+    next_state: StateObs,
+) -> Result<()> {
+    let record = Record {
+        snapshot: p.snapshot,
+        chosen: p.decision.index,
+        reward: p.reward,
+        done,
+    };
+    dataset::append(dir, &record)?;
+    learner.record(Transition {
         state: p.state,
         options: p.options,
         chosen: p.decision.index,
@@ -200,7 +217,8 @@ fn transition(p: Pending, done: bool, next_state: StateObs) -> Transition {
         reward: p.reward,
         done,
         next_state,
-    }
+    })?;
+    Ok(())
 }
 
 fn model_dir(base: &Path, curriculum: Option<&Curriculum>) -> PathBuf {
