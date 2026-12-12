@@ -54,10 +54,14 @@ Write-Output ("signed " + $signed.Status)
 $startup = Join-Path $env:USERPROFILE "AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
 $launcher = Join-Path $PSScriptRoot "windows-launcher.ps1"
 Set-Content (Join-Path $startup "sts2-launcher.cmd") `
-    "start `"`" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -ModelDir $ModelDir"
+    "start `"`" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -ModelDir `"$ModelDir`""
 New-Item -ItemType Directory -Force -Path $ModelDir | Out-Null
 New-Item -ItemType File -Force -Path (Join-Path $ModelDir "launch.request") | Out-Null
-Write-Output "=== launch requested (windows-launcher.ps1 on the desktop; otherwise start Slay the Spire 2 by hand) ==="
+Write-Output "=== launch requested ==="
+# It cannot be started from here (that is the point of it); say so instead of silently waiting for the pipe.
+if (-not (Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like "*windows-launcher.ps1*" })) {
+    Write-Output "launcher not running: run sts2-launcher.cmd from $startup once, or start Slay the Spire 2 by hand"
+}
 $deadline = (Get-Date).AddMinutes(60)
 while (-not ([IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*sts2-tas" })) {
     if ((Get-Date) -gt $deadline) { throw "named pipe sts2-tas did not appear" }
