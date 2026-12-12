@@ -8,7 +8,7 @@ internal static class MenuNav
 {
     private static bool _embarked;
     private static long _lastAbandonMs;
-    private static int _characterSelectClicks;
+    private static string? _selectedKey;
 
     internal static bool OnMenuScreens()
     {
@@ -183,7 +183,7 @@ internal static class MenuNav
         {
             menu!.AbandonRun();
             _lastAbandonMs = now;
-            GD.Print("Sts2TasMod abandon run for Ironclad");
+            GD.Print($"Sts2TasMod abandon run for {CharacterPick.Target}");
             return true;
         }
         catch (Exception ex)
@@ -227,27 +227,25 @@ internal static class MenuNav
         var screen = Nodes.FindType(root, "NCharacterSelectScreen");
         if (screen is null || !Nodes.IsShown(screen))
         {
-            _characterSelectClicks = 0;
             return false;
         }
-        if (_characterSelectClicks == 0)
+        // Select the target on this visit before embarking. The flag used to survive the previous embark, so the next
+        // visit embarked the default IRONCLAD before selecting (log: "Embarking IRONCLAD" then "character DEFECT").
+        var key = $"{screen.GetInstanceId()}:{CharacterPick.Target}";
+        if (_selectedKey != key)
         {
-            if (Nodes.ClickFirstVisible("NCharacterSelectButton"))
-            {
-                _characterSelectClicks = 1;
-                GD.Print("Sts2TasMod Ironclad");
-                return true;
-            }
+            _selectedKey = CharacterPick.SelectTarget(screen) ? key : null;
+            return true;
         }
         var embark = screen.GetNodeOrNull<Node>("ConfirmButton");
         if (embark is not null && Nodes.Enabled(embark) && Nodes.ClickControl(embark))
         {
+            _selectedKey = null;
             _embarked = true;
-            GD.Print("Sts2TasMod Embark");
+            GD.Print($"Sts2TasMod Embark {CharacterPick.Target}");
             return true;
         }
-        _characterSelectClicks = 0;
-        return Nodes.ClickFirstVisible("NCharacterSelectButton");
+        return false;
     }
 
     private static bool DeclineTutorials(Node? root)

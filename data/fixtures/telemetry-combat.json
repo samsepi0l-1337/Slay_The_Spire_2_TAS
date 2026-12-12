@@ -1,34 +1,29 @@
 {
-  "game_version": "0.1-test",
+  "game_version": "v0.111.1",
   "mod_version": "0.1.0",
   "schema_version": 1,
-  "seed": "seed-1",
-  "timestamp": 1.0,
+  "seed": "live",
+  "timestamp": 1,
   "phase": "combat",
   "floor": 1,
   "act": 1,
-  "screen_id": "combat-1",
+  "screen_id": "combat-play",
   "player": {
-    "hp": 70,
-    "max_hp": 80,
-    "energy": 3,
-    "block": 0,
-    "gold": 99,
-    "powers": [],
-    "resources": {}
+    "hp": 70, "max_hp": 80, "energy": 3, "max_energy": 3, "block": 0, "gold": 99, "character": "IRONCLAD",
+    "powers": [{"id": "STRENGTH_POWER", "amount": 2}],
+    "resources": {"stars": 0, "orb_slots": 0, "orbs": [], "osty_hp": 0}
   },
-  "hand": [
-    {"id": "strike", "name": "Strike", "cost": 1, "type": "attack", "damage": 6},
-    {"id": "defend", "name": "Defend", "cost": 1, "type": "skill", "block": 5}
-  ],
-  "draw_pile": [],
+  "deck": [{"id": "STRIKE_IRONCLAD"}, {"id": "DEFEND_IRONCLAD"}, {"id": "BASH", "upgraded": true}],
+  "hand": [{"id": "STRIKE_IRONCLAD", "upgraded": false}, {"id": "DEFEND_IRONCLAD", "upgraded": false}],
+  "draw_pile": [{"id": "BASH", "upgraded": true}],
   "discard_pile": [],
   "exhaust_pile": [],
   "enemies": [
-    {"id": "jaw-worm", "slot": 0, "hp": 6, "block": 0, "intent": "attack", "powers": []}
+    {"id": "TOADPOLE", "slot": 0, "hp": 6, "max_hp": 12, "block": 0, "intent": "attack", "intent_damage": 7,
+     "powers": [{"id": "VULNERABLE_POWER", "amount": 1}]}
   ],
-  "relics": [],
-  "potions": [],
+  "relics": [{"id": "BURNING_BLOOD"}],
+  "potions": [{"id": "FIRE_POTION", "target": "AnyEnemy"}],
   "map_choices": [],
   "reward_choices": [],
   "shop_choices": [],
@@ -37,6 +32,8 @@
   "valid_actions": [
     {"action_type": "play_card", "args": {"hand_slot": 0, "target_slot": 0}},
     {"action_type": "play_card", "args": {"hand_slot": 1}},
+    {"action_type": "use_potion", "args": {"potion_slot": 0, "target_slot": 0}},
     {"action_type": "end_turn", "args": {}}
-  ]
+  ],
+  "extras": {"game_version": "v0.111.1", "character": "IRONCLAD", "room": "monster", "ascension": 0, "ui": "combat"}
 }

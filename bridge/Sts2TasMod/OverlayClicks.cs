@@ -18,6 +18,14 @@ internal static class OverlayClicks
     private static string? _gridPick;
     private static string? _gridOverlay;
 
+    internal static bool AwaitingConfirm => _gridPick is not null;
+
+    internal static string RewardId(Node node) => $"{node.GetType().Name}:{node.Name}:{node.GetInstanceId()}";
+
+    internal static bool IsClaimed(Node node) => ClickedRewards.Contains(RewardId(node));
+
+    internal static void MarkClaimed(Node node) => ClickedRewards.Add(RewardId(node));
+
     internal static bool HasRewardUi()
     {
         var overlay = PeekName();
@@ -37,7 +45,7 @@ internal static class OverlayClicks
         {
             return false;
         }
-        return Nodes.FindType(root, "NRewardsScreen") is Node rewards && Nodes.IsShown(rewards);
+        return SelectChoices.LiveRewardsScreen() is not null;
     }
 
     internal static void LogOverlay()
@@ -92,8 +100,13 @@ internal static class OverlayClicks
                 _gridPick = null;
                 _gridOverlay = overlay;
             }
-            if (slot == 1 && ClickSkip())
+            if (_gridPick is null && slot is int choice && SelectChoices.Apply(choice) is string picked)
             {
+                if (picked != "SKIP" && picked != "REWARD" && IsGridSelect(overlay))
+                {
+                    _gridPick = picked;
+                    _gridOverlay = overlay;
+                }
                 return;
             }
             if (IsGridSelect(overlay))
@@ -139,7 +152,7 @@ internal static class OverlayClicks
 
     private static bool IsSelectOverlay(string name)
     {
-        return SelectScreens.Contains(name) || name.Contains("SelectScreen", StringComparison.Ordinal);
+        return SelectScreens.Contains(name) || name.Contains("Select", StringComparison.Ordinal);
     }
 
     private static bool IsGridSelect(string? name)
@@ -250,8 +263,8 @@ internal static class OverlayClicks
     {
         foreach (var node in Nodes.FindAll(Nodes.Root(), "NRewardButton"))
         {
-            var id = $"{node.GetType().Name}:{node.Name}:{node.GetInstanceId()}";
-            if (ClickedRewards.Contains(id) || !Nodes.IsShown(node))
+            var id = RewardId(node);
+            if (ClickedRewards.Contains(id) || !Nodes.IsShown(node) || !SelectChoices.OnLiveRewards(node))
             {
                 continue;
             }
@@ -264,6 +277,18 @@ internal static class OverlayClicks
             return true;
         }
         return false;
+    }
+
+    internal static bool ProceedRewards()
+    {
+        var screen = SelectChoices.LiveRewardsScreen();
+        if (!ClickProceed())
+        {
+            return false;
+        }
+        ClickedRewards.Clear();
+        SelectChoices.MarkProceeded(screen);
+        return true;
     }
 
     private static bool ClickProceed()
@@ -295,7 +320,7 @@ internal static class OverlayClicks
         return false;
     }
 
-    private static bool SkipRewardCards(Node screen)
+    internal static bool SkipRewardCards(Node screen)
     {
         var alts = screen.GetNodeOrNull<Control>("UI/RewardAlternatives");
         if (alts is not null)

@@ -52,7 +52,7 @@ public static class PatchPoints
     {
         return JsonSerializer.Serialize(new
         {
-            game_version = "v0.107.1",
+            game_version = SnapshotFactory.GameVersion,
             fail_closed = true,
             pipe_name = ModEntry.PipeName,
             symbols = RequiredSymbols().ToDictionary(pair => pair.Key, pair => pair.Value)

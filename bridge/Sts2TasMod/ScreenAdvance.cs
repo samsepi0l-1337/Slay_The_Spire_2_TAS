@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
+using MegaCrit.Sts2.Core.Nodes.RestSite;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Sts2TasMod;
@@ -15,19 +16,15 @@ public static class ScreenAdvance
 {
     private static bool _restBusy;
 
-    public static bool TryWorld()
+    public static bool TryWorld(string? actionType = null, int? slot = null)
     {
         try
         {
-            if (TryRest())
+            if (TryRest(actionType, slot))
             {
                 return true;
             }
-            if (TryTreasure())
-            {
-                return true;
-            }
-            if (TryShop())
+            if (RoomChoices.Apply(actionType ?? "leave_room", slot))
             {
                 return true;
             }
@@ -87,7 +84,7 @@ public static class ScreenAdvance
         return node is CanvasItem canvas && canvas.IsInsideTree() && canvas.IsVisibleInTree();
     }
 
-    private static bool TryRest()
+    private static bool TryRest(string? actionType, int? slot)
     {
         var rest = NRestSiteRoom.Instance;
         if (rest is null || !Visible(rest))
@@ -114,12 +111,12 @@ public static class ScreenAdvance
             GD.Print("Sts2TasMod rest waiting");
             return true;
         }
-        if (ClickRestButton(rest))
+        var index = actionType == "choose_rest_option" && slot is int chosen && IsEnabledOption(rest, chosen) ? chosen : FirstEnabledRestOption(rest);
+        if (ClickRestButton(rest, index))
         {
             _restBusy = true;
             return true;
         }
-        var index = FirstEnabledRestOption(rest);
         try
         {
             rest.DisableOptions();
@@ -132,11 +129,17 @@ public static class ScreenAdvance
         return true;
     }
 
-    private static bool ClickRestButton(NRestSiteRoom rest)
+    private static bool IsEnabledOption(NRestSiteRoom rest, int index)
     {
+        return index >= 0 && index < rest.Options.Count && rest.Options[index].IsEnabled;
+    }
+
+    private static bool ClickRestButton(NRestSiteRoom rest, int index)
+    {
+        var wanted = index >= 0 && index < rest.Options.Count ? rest.Options[index].OptionId : null;
         foreach (var node in Nodes.FindAll(rest, "NRestSiteButton"))
         {
-            if (!Nodes.IsShown(node) || !Nodes.Enabled(node))
+            if (!Nodes.IsShown(node) || !Nodes.Enabled(node) || node is not NRestSiteButton button || button.Option.OptionId != wanted)
             {
                 continue;
             }
@@ -222,29 +225,5 @@ public static class ScreenAdvance
             }
             _restBusy = false;
         }
-    }
-
-    private static bool TryTreasure()
-    {
-        var treasure = NRun.Instance?.TreasureRoom;
-        if (treasure is null || !Visible(treasure))
-        {
-            return false;
-        }
-        treasure.ProceedButton?.ForceClick();
-        GD.Print("Sts2TasMod treasure proceed");
-        return true;
-    }
-
-    private static bool TryShop()
-    {
-        var shop = NRun.Instance?.MerchantRoom;
-        if (shop is null || !Visible(shop))
-        {
-            return false;
-        }
-        shop.ProceedButton?.ForceClick();
-        GD.Print("Sts2TasMod shop proceed");
-        return true;
     }
 }

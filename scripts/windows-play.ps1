@@ -1,0 +1,81 @@
+# Build + sign + deploy the Harmony mod, launch Slay the Spire 2, then let the Rust agent play and learn.
+#   powershell -File scripts\windows-play.ps1 -Characters all
+#   -ManualLaunch: do not kill/launch the game (remote interactive launch fails with 0xC0000142); wait for the player to
+#   quit it so the mod DLL unlocks, deploy, then wait for the relaunched game's pipe.
+param(
+    [string]$Characters = "all",
+    [string]$ModelDir = "models",
+    [switch]$ObserveOnly,
+    [switch]$ManualLaunch
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+$env:PATH = "$env:USERPROFILE\.cargo\bin;C:\Program Files\dotnet;" + $env:PATH
+$Repo = Split-Path -Parent $PSScriptRoot
+Set-Location $Repo
+
+Write-Output "=== stop previous agent and game ==="
+if ($ManualLaunch) {
+    # The running agent keeps playing until the player closes the game.
+    Write-Output "waiting for the game to be closed"
+    while (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 }
+} else {
+    Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+Get-Process sts2-tas -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 3
+
+Write-Output "=== build agent and mod ==="
+# PowerShell 5.1 turns native stderr ("Compiling ...") into a terminating error under Stop when output is redirected
+# (the S4U redeploy task logs with *>), so the builds run under Continue and are judged by exit code.
+$ErrorActionPreference = "Continue"
+cargo build --release 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+dotnet build "bridge\Sts2TasMod\Sts2TasMod.csproj" -c Release 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { throw "mod build failed" }
+$ErrorActionPreference = "Stop"
+
+$gameMods = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2\mods\Sts2TasMod"
+New-Item -ItemType Directory -Force -Path $gameMods | Out-Null
+$cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq "CN=Sts2TasMod" } | Select-Object -First 1
+if (-not $cert) {
+    $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Sts2TasMod" -CertStoreLocation Cert:\CurrentUser\My
+}
+$cer = Join-Path $env:TEMP "Sts2TasMod.cer"
+Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+certutil -user -addstore TrustedPublisher $cer | Out-Null
+Copy-Item "bridge\Sts2TasMod\bin\Release\net9.0\Sts2TasMod.dll" $gameMods -Force
+Copy-Item "bridge\Sts2TasMod\Sts2TasMod.json" $gameMods -Force
+$signed = Set-AuthenticodeSignature -FilePath (Join-Path $gameMods "Sts2TasMod.dll") -Certificate $cert
+Write-Output ("signed " + $signed.Status)
+
+if ($ManualLaunch) {
+    Write-Output "=== start Slay the Spire 2 on the desktop now ==="
+} else {
+    Write-Output "=== launch game in the console session ==="
+    schtasks /Create /TN STS2TasLaunch /TR "cmd.exe /c start steam://rungameid/2868840" /SC ONCE /ST 23:59 /F /IT | Out-Null
+    schtasks /Run /TN STS2TasLaunch | Out-Null
+}
+$deadline = (Get-Date).AddMinutes($(if ($ManualLaunch) { 60 } else { 3 }))
+while (-not ([IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*sts2-tas" })) {
+    if ((Get-Date) -gt $deadline) { throw "named pipe sts2-tas did not appear" }
+    Start-Sleep -Seconds 2
+}
+Write-Output "pipe listening"
+
+$torchLib = Get-ChildItem "target\release\build" -Recurse -Filter torch_cpu.dll | Where-Object { $_.DirectoryName -like "*\libtorch\lib" } | Select-Object -First 1
+if (-not $torchLib) { throw "libtorch DLLs not found under target\release\build" }
+Copy-Item "$($torchLib.DirectoryName)\*.dll" "target\release" -Force
+
+Write-Output "=== start agent in the console session (survives ssh logout) ==="
+$agent = Join-Path $PSScriptRoot "windows-agent.ps1"
+$observe = if ($ObserveOnly) { " -ObserveOnly" } else { "" }
+# S4U: no desktop needed (interactive tasks can fail with 0xC0000142); the pipe is reachable from any session.
+$user = (Get-Process explorer -IncludeUserName | Select-Object -First 1).UserName
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $Repo `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$agent`" -Characters $Characters -ModelDir $ModelDir$observe"
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName STS2TasAgent -Action $action -Settings $settings -Force `
+    -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType S4U) | Out-Null
+Start-ScheduledTask -TaskName STS2TasAgent
+Write-Output "agent started: status=$ModelDir\status.json runs=$ModelDir\runs.jsonl log=$ModelDir\agent.err"
