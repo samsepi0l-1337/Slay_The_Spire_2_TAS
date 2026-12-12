@@ -42,18 +42,14 @@
 - [x] Potion discard live (`discard potion BLOOD_POTION` in a shop with full slots).
 - [ ] Treasure relic in a live session.
 - [ ] Any character clearing Act 3.
-- [ ] Bridge fixes below are written but not yet built or run live (Windows host offline):
-  - `use_potion` resent before `IsQueued` flips → `PotionActions` 3 s per-potion lock (not offered, not re-applied).
-  - `not currently viewing any reward set` (log: `rewards proceed` → `map` → ERROR → `claim reward 1 potion`) →
-    `SelectChoices.LiveRewardsScreen` hides the screen we proceeded from while it animates out.
-  - Neow pack (`NChooseABundleSelectionScreen`, 48 stuck overlay hits) and relic choice (`NChooseARelicSelection`) only
-    offered `proceed`, so a human had to click → pack/relic picks as choices (AutoSlay handlers).
-  - Runs embarked at Ascension 10 (profile preference) → character select forces Ascension 0.
-  - DEFECT/REGENT/NECROBINDER runs embarked as IRONCLAD (`Embarking IRONCLAD` logged before `character DEFECT`): the
-    select flag survived the previous embark → `MenuNav` selects per screen visit and target before embarking.
-    Runs that still differ are learned as the played character (`Curriculum::retarget`, request kept in rotation).
-  - In-combat pile select (`NCombatPileCardSelectScreen`) toggled one card for 10 min → `confirm` choice; agent stops
-    learning after 50 identical decisions (`STALL_LIMIT`, Rust, tested).
-  - Shop potions offered with full slots (bought nothing twice) → only with a free slot.
-  - Rest site offered `leave_room` before any option, which actually ran HEAL → options until proceed unlocks, then only
-    `leave_room`.
+- [x] Bridge fixes verified live (rounds 12–13, ~20 min, 7 embarks):
+  - Potion lock: 9 uses, 0 duplicate sends (`already pending` 0).
+  - `not currently viewing any reward set`: 0 (29 reward claims, 17 proceeds).
+  - Ascension 0 on every embark (`Ascension: 10` 0 times).
+  - Requested character embarks in order: IRONCLAD → SILENT → DEFECT → REGENT → NECROBINDER.
+  - Neow pack pick (`pick bundle 1 CLOAK_AND_DAGGER+PREDATOR+SPEEDSTER` → `pick confirm`).
+  - In-combat pile select confirm (`chose cards [DEFEND_SILENT,DEFEND_SILENT]` → `select confirm`).
+  - Shop potions bought only with a free slot (`ENERGY_POTION`, `SPEED_POTION`, `STAR_POTION`); rest → `rest proceed`.
+- [ ] Not seen live yet: Neow relic choice (`NChooseARelicSelection`).
+- [ ] Round 12 queue gate (combat actions only once `ActionQueueSet` drains; in-hand selection exempt) is merged but not
+      yet run live. Before it: `EnergyCostTooHigh` ×3 and `hand_slot out of range` ×3 from stale-frame replays.
