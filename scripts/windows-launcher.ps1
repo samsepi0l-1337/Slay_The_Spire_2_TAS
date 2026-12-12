@@ -2,17 +2,26 @@
 # when the S4U redeploy asks for it with <ModelDir>\launch.request.
 # Remote launches do not work: interactive scheduled tasks die with 0xC0000142, and steam.exe started from ssh/S4U runs
 # the game in session 0 (swap_chain_resize ERR_CANT_CREATE), closes the desktop Steam, and dies with the ssh session.
+# Dot-source to get Invoke-LaunchRequest without the loop (scripts\tests\windows-launcher.tests.ps1).
 param([string]$ModelDir = "models")
-$Repo = Split-Path -Parent $PSScriptRoot
-$request = Join-Path $Repo "$ModelDir\launch.request"
-$log = Join-Path $Repo "$ModelDir\launcher.log"
-while ($true) {
-    if (Test-Path $request) {
-        Remove-Item $request -Force
-        if (-not (Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue)) {
-            Start-Process "steam://rungameid/2868840"
-            Add-Content $log "$(Get-Date -Format s) launched"
-        }
+
+# One pass: consumes the request; launches unless the game already runs. Returns whether it launched.
+function Invoke-LaunchRequest([string]$Request, [string]$Log, [scriptblock]$Launch, [scriptblock]$GameRunning) {
+    if (-not (Test-Path $Request)) { return $false }
+    Remove-Item $Request -Force
+    if (& $GameRunning) { return $false }
+    & $Launch
+    Add-Content $Log "$(Get-Date -Format s) launched"
+    return $true
+}
+
+if ($MyInvocation.InvocationName -ne ".") {
+    $Repo = Split-Path -Parent $PSScriptRoot
+    $request = Join-Path $Repo "$ModelDir\launch.request"
+    $log = Join-Path $Repo "$ModelDir\launcher.log"
+    while ($true) {
+        $null = Invoke-LaunchRequest $request $log { Start-Process "steam://rungameid/2868840" } `
+            { [bool](Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue) }
+        Start-Sleep -Seconds 3
     }
-    Start-Sleep -Seconds 3
 }
