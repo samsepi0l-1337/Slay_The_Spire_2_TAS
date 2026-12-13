@@ -20,4 +20,13 @@ public class TreasurePlanTests
     {
         Assert.Empty(TreasurePlan.Choices(true, []));
     }
+
+    [Fact]
+    public void LeaveOnlyWhenNothingIsLeftToTake()
+    {
+        Assert.False(TreasurePlan.OffersLeave(TreasurePlan.Choices(false, []), false));
+        Assert.False(TreasurePlan.OffersLeave(TreasurePlan.Choices(true, ["ANCHOR"]), false));
+        Assert.False(TreasurePlan.OffersLeave(TreasurePlan.Choices(true, [null]), true));
+        Assert.True(TreasurePlan.OffersLeave(TreasurePlan.Choices(true, []), false));
+    }
 }

@@ -15,7 +15,7 @@ Snapshot (`schema_version` 1, `src/snapshot.rs`):
 | `enemies` | `{id, hp, max_hp, block, intent, intent_damage, powers}` from `Monster.NextMove.Intents` / `AttackIntent.GetTotalDamage` |
 | `relics`, `potions` | `{id}` / `{id, target}` |
 | `map_choices` | travelable nodes `{kind: monster/elite/boss/rest_site/shop/treasure/unknown/ancient, row, col}` |
-| `reward_choices` | card reward cards + skip, deck-select cards (remove/upgrade/transform) + skip, reward buttons + proceed, treasure chest/relics |
+| `reward_choices` | card reward cards + skip, deck-select cards (remove/upgrade/transform) + skip, reward buttons + proceed, treasure chest/relics (`leave_room` only once nothing is left to take) |
 | `rest_choices`, `shop_choices`, `event_choices` | rest options `{id, enabled}`, shop entries `{kind, id, cost, stocked, affordable}`, event buttons |
 | `valid_actions` | legal options for this decision |
 | `extras` | `ui`, `room` (monster/elite/boss/...), `ascension`, `character`, `victory`, `act3_boss_cleared`, `loading` |

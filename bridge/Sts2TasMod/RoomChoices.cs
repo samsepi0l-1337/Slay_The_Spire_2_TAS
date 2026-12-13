@@ -44,10 +44,13 @@ internal static class RoomChoices
         }
         if (Shown(NRun.Instance?.TreasureRoom) is NTreasureRoom treasure)
         {
-            var choices = TreasurePlan.Choices(ChestOpened(treasure), RelicHolders(treasure).Select(RelicId))
-                .Select(c => new Dictionary<string, object?> { ["kind"] = c.Kind, ["id"] = c.Id }).ToList();
+            var plan = TreasurePlan.Choices(ChestOpened(treasure), RelicHolders(treasure).Select(RelicId));
+            var choices = plan.Select(c => new Dictionary<string, object?> { ["kind"] = c.Kind, ["id"] = c.Id }).ToList();
             var actions = choices.Select((_, i) => Action("choose_reward", "choice_slot", i)).ToList();
-            actions.Add(Leave());
+            if (TreasurePlan.OffersLeave(plan, RelicsPending(treasure)))
+            {
+                actions.Add(Leave());
+            }
             return new World("treasure", choices, actions);
         }
         return null;
@@ -176,6 +179,12 @@ internal static class RoomChoices
     {
         return Nodes.FindAll(room, "NTreasureRoomRelicHolder").OfType<NTreasureRoomRelicHolder>()
             .Where(holder => holder.IsEnabled && holder.Visible && RelicId(holder) is not null).ToList();
+    }
+
+    private static bool RelicsPending(NTreasureRoom room)
+    {
+        return ChestOpened(room) && Nodes.FindAll(room, "NTreasureRoomRelicHolder").OfType<NTreasureRoomRelicHolder>()
+            .Any(holder => holder.IsEnabled && holder.Visible && RelicId(holder) is null);
     }
 
     private static string? RelicId(NTreasureRoomRelicHolder holder)
