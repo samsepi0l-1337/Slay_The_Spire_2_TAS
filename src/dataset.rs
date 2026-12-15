@@ -56,6 +56,6 @@ pub fn load(path: &Path) -> Result<Vec<Record>> {
     Ok(reader
         .split(b'\n')
         .map_while(std::result::Result::ok)
-        .filter_map(|line| serde_json::from_slice(&line).ok())
+        .filter_map(|line| serde_json::from_str(std::str::from_utf8(&line).ok()?).ok())
         .collect())
 }

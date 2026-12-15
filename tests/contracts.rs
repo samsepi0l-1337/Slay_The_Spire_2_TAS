@@ -72,6 +72,28 @@ fn duplicate_payload_fields_keep_the_last_value() {
     assert_eq!(reader.accept(frame).unwrap().schema_version, 1);
 }
 
+#[test]
+fn corrupt_ignored_payload_values_leave_sequence_available() {
+    let fixture = include_str!("../data/fixtures/telemetry-combat.json");
+    let good = format!(r#"{{"sequence":1,"payload":{fixture}}}"#);
+    for invalid in [
+        r#""\uD800""#,
+        r#""\uDC00""#,
+        r#"[{"nested":"\uD800"}]"#,
+        "1e999",
+    ] {
+        let bad = good.replace(r#""live""#, invalid);
+        let mut reader = FrameReader::default();
+        let rejected = reader.accept(&bad).map(|s| s.valid_actions.len());
+        let retry = reader.accept(&good).map(|s| s.valid_actions.len());
+        assert!(
+            rejected.is_err(),
+            "{invalid}: bad={rejected:?} retry={retry:?}"
+        );
+        assert_eq!(retry.unwrap(), 4);
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn named_pipe_receives_a_bom_frame_and_sends_a_control() {

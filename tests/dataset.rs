@@ -35,6 +35,22 @@ fn appends_loads_and_skips_a_torn_line() {
 }
 
 #[test]
+fn invalid_utf8_in_ignored_field_skips_only_the_corrupt_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE);
+    let snapshot = include_str!("../data/fixtures/telemetry-combat.json").replace('\n', "");
+    let row =
+        |chosen| format!(r#"{{"snapshot":{snapshot},"chosen":{chosen},"reward":0,"done":true}}"#);
+    let mut log = row(1).into_bytes();
+    log[row(1).find("live").unwrap()] = 0xff;
+    log.push(b'\n');
+    log.extend(row(2).bytes());
+    std::fs::write(&path, log).unwrap();
+    let choices: Vec<_> = load(&path).unwrap().into_iter().map(|r| r.chosen).collect();
+    assert_eq!(choices, [2]);
+}
+
+#[test]
 fn rotates_past_the_size_cap() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE);

@@ -232,9 +232,10 @@ impl Snapshot {
 }
 
 #[derive(Debug, Deserialize)]
-struct Frame<T> {
+struct Frame {
     sequence: i64,
-    payload: T,
+    // Validate even unknown payload fields before consuming the sequence number.
+    payload: Value,
 }
 
 /// Rejects corrupt, duplicate and out-of-order frames (fail closed).
@@ -245,18 +246,7 @@ pub struct FrameReader {
 
 impl FrameReader {
     pub fn accept(&mut self, line: &str) -> Result<Snapshot> {
-        let line = line.trim_start_matches('\u{feff}');
-        // Legacy payloads with duplicate keys used the final value in the JSON object.
-        let frame = match serde_json::from_str::<Frame<Snapshot>>(line) {
-            Ok(frame) => frame,
-            Err(_) => {
-                let raw: Frame<Value> = serde_json::from_str(line)?;
-                Frame {
-                    sequence: raw.sequence,
-                    payload: serde_json::from_value(raw.payload)?,
-                }
-            }
-        };
+        let frame: Frame = serde_json::from_str(line.trim_start_matches('\u{feff}'))?;
         if self
             .last_sequence
             .is_some_and(|last| frame.sequence <= last)
@@ -267,8 +257,9 @@ impl FrameReader {
                 self.last_sequence
             );
         }
-        frame.payload.validate()?;
+        let snapshot: Snapshot = serde_json::from_value(frame.payload)?;
+        snapshot.validate()?;
         self.last_sequence = Some(frame.sequence);
-        Ok(frame.payload)
+        Ok(snapshot)
     }
 }

@@ -43,7 +43,7 @@ The data stays outside git. The baseline was 5a91ec3. Both builds used release m
   evaluate, then submit the first 128 logged choices and rewards four times with current-policy log probabilities
   and the following state. The serialized Rust debug output of snapshots, observations, policy/value and four
   UpdateStats had SHA-256 `295e04b5450dc6f8fef096a8b97ba7a0206ed570b8cab0d3b02e06d7dd77fea8`
-  in all six runs. This covers byte-delimited log reading, direct typed frame decoding, slot lookup, token hashing,
+  in both builds and all three post-QA runs. This covers byte-delimited log reading, frame decoding, slot lookup, token hashing,
   fixed-size bag assembly and shared network helpers. The seeded smoke fixture also matched. CLI smoke normally
   initializes random weights, so seeded_smoke checks the saved CPU output with 1e-5 tolerance.
 - compare_encoders on the same file returned 19 completed runs, 1,441 train / 175 test, mean baseline 0.7729.
@@ -62,16 +62,18 @@ The data stays outside git. The baseline was 5a91ec3. Both builds used release m
   in the playbook cover dispatch. ReadIntPublic, WorldPhase and Describe have no in-tree runtime test.
 
 First-party physical source lines (.rs, .cs, .ps1, .py, .sh, excluding vendor and build outputs) changed from
-7,138 to 7,642. Production fell from 5,596 to 5,536 (Rust 1,862 to 1,883, bridge 3,301 to 3,266,
-example 245 to 199, scripts 188). Tests including the example's cfg(test) section grew from 1,542 to 2,055.
-The source and documentation checker adds 51 lines.
+7,138 to 7,766. Production fell from 5,596 to 5,527 (Rust 1,862 to 1,874, bridge 3,301 to 3,266,
+example 245 to 199, scripts 188). Tests including the example's cfg(test) section grew from 1,542 to 2,166.
+The source and documentation checker adds 73 lines.
 
 ## Invariants and historical regressions
 
 - A frame can advance last_sequence only at the single assignment after schema, action and strictly greater
   sequence checks. By induction a rejected frame leaves the accepted prefix intact. Generated sequence tests
-  and BOM/corrupt retries cover the induction step, including PowerShell fixtures (91cd385). The typed parser
-  retries via Value to preserve last-key-wins payloads from earlier producers.
+  and BOM/corrupt retries cover the induction step, including PowerShell fixtures (91cd385). At 239ded8 an
+  unpaired surrogate in the ignored seed field exposed four actions and consumed the sequence. Parsing
+  the entire payload into Value first validates unknown fields and preserves last-key-wins behavior.
+  corrupt_ignored_payload_values checks both surrogates, nested values, overflow and same-sequence recovery.
 - Each primary index must convert to usize and be below its own length. Validation and choice lookup now
   use the same slices. The independent slot table checks all eight indexed actions at -1 through 8 and i64
   extrema. A counterexample on 5a91ec3 was end_turn with zero enemies and target_slot = i64::MIN, accepted
@@ -95,6 +97,8 @@ The source and documentation checker adds 51 lines.
 - A torn multibyte character caused load to stop before the following good row (fc45213). The minimized
   regression was a one-byte prefix of a four-byte code point, yielding zero rows instead of one. Reading
   byte-delimited rows isolates parse errors. The test covers every interior split of 2-, 3- and 4-byte symbols.
+  At 239ded8 an invalid byte in an ignored field produced choices [1, 2]. invalid_utf8_in_ignored_field
+  checks that UTF-8 validation of each row gives [2].
   Rotation replaces a previous backup (b9067dc). Generated interrupted runs check holdout identity and
   discounted returns for two characters (3f400d9). Deployment tests generate 0–16 relaunches (5a4d7d7)
   and eight character-list/path combinations (40f0d0c).
@@ -115,8 +119,8 @@ Windows SSH, reading documentation and Korean reporting remain in AGENTS.md.
 | Removed claim | Replacement and failure evidence |
 | --- | --- |
 | 350–400 line guideline | scripts/check_repo.py enforces a 400-line ceiling on first-party source, workflows and Markdown. On 82824c6 it reported tests/test_core_runtime.py 427 and tests/test_live.py 404. |
-| Maintain the documentation index | The same check resolves local links and requires every docs Markdown page to be linked. On 92e0588 it reported missing docs/playbook.md. |
-| Update documentation with code (twice) | The PR check compares the merge result with its first parent. Against 92e0588^ at 92e0588 it requested an update to README.md or docs/. Relevance is reviewed by a person. |
+| Maintain the documentation index | The same check resolves local Markdown link tokens and requires every docs page to be linked. On 92e0588 it reported missing docs/playbook.md. test_only_rendered_links_count exercises comments, code, images, references and titles. |
+| Update documentation with code (twice) | The PR check compares production paths with the first parent. Against 92e0588^ at 92e0588 it requested an update to README.md or docs/. test_documentation_required_only_for_production_changes covers the test and CI exceptions. Relevance is reviewed by a person. |
 | 100% coverage | Windows cargo llvm-cov gates Rust crate lines and functions at 100%. Baseline failed with 1,164/1,170 Windows lines and 1,157/1,162 macOS. The pipe success path now runs on Windows. Sharing the same vector iterator type across live-loop scenarios resolves five missed lines in LLVM's per-instantiation accounting. |
 | Include e2e | Existing cargo test --release runs binary_plays_over_tcp. The bridge job additionally runs both fixture commands and checks three TCP frames. |
 
@@ -130,10 +134,10 @@ Uptime uses days + hh:mm:ss since boot and Win32_Processor.LoadPercentage at sam
 
 | Work | 5a91ec3 | Candidate |
 | --- | --- | --- |
-| Parse 2,099 frames, ms | 58.47 [58.47, 65.53] | 20.90 [20.29, 21.23] |
-| Encode states and actions, ms | 16.26 [15.80, 16.62] | 8.98 [8.74, 9.18] |
-| Evaluate policies and values, ms | 619.63 [618.98, 649.63] | 611.12 [599.56, 627.47] |
-| 128 transitions including evaluation, update and save, ms | 243.72 [242.10, 248.02] | 246.89 [237.14, 254.68] |
+| Parse 2,099 frames, ms | 58.47 [58.47, 65.53] | 55.41 [53.59, 56.79] |
+| Encode states and actions, ms | 16.26 [15.80, 16.62] | 8.22 [8.08, 8.31] |
+| Evaluate policies and values, ms | 619.63 [618.98, 649.63] | 558.67 [553.26, 570.21] |
+| 128 transitions including evaluation, update and save, ms | 243.72 [242.10, 248.02] | 228.23 [221.13, 228.82] |
 | Same original Windows repo check, s | 28.89 [28.14, 28.98] | 27.17 [27.09, 27.37] |
 | Repo check including added tests and documentation check, s | — | 30.39 [30.31, 30.75] |
 | Same original Windows CI commands in sequence, s | 14.03 [13.83, 14.17] | 13.82 [13.36, 15.19] |
@@ -141,8 +145,9 @@ Uptime uses days + hh:mm:ss since boot and Win32_Processor.LoadPercentage at sam
 | Hosted Windows workflow, s | 368 [352, 398] | pending branch publication |
 
 - Replay samples averaged 15 parse, 60 encode, two evaluation and three rollout passes per process.
-  Before 5d 04:03:42/44%, 04:03:49/29%, 04:03:57/42%. After 5d 04:16:59/36%, 04:17:06/28%, 04:17:12/23%.
-  Parsing and encoding improved beyond the spreads. Evaluation and update differences fall within the spreads.
+  Before 5d 04:03:42/44%, 04:03:49/29%, 04:03:57/42%. After 5d 05:36:39/21%, 05:36:46/23%, 05:36:53/19%.
+  The earlier 20.90 ms parser skipped validation and was reverted. The current difference is within spread.
+  Encoding improved beyond the spreads. Lower CPU load may explain the evaluation and update timings.
 - Original repo check ran fmt, clippy, llvm-cov, Release mod build, debug xUnit and both PowerShell scripts.
   The mod used copies of the installed game assemblies in an isolated deployment directory. New checks include
   the offline split test, fixture build and TCP exercise, and source/index validation. Before 5d 04:12:54/26%,
