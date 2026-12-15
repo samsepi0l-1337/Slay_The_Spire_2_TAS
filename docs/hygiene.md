@@ -62,8 +62,8 @@ The data stays outside git. The baseline was 5a91ec3. Both builds used release m
   in the playbook cover dispatch. ReadIntPublic, WorldPhase and Describe have no in-tree runtime test.
 
 First-party physical source lines (.rs, .cs, .ps1, .py, .sh, excluding vendor and build outputs) changed from
-7,138 to 7,766. Production fell from 5,596 to 5,527 (Rust 1,862 to 1,874, bridge 3,301 to 3,266,
-example 245 to 199, scripts 188). Tests including the example's cfg(test) section grew from 1,542 to 2,166.
+7,138 to 7,785. Production fell from 5,596 to 5,527 (Rust 1,862 to 1,874, bridge 3,301 to 3,266,
+example 245 to 199, scripts 188). Tests including the example's cfg(test) declaration grew from 1,542 to 2,185.
 The source and documentation checker adds 73 lines.
 
 ## Invariants and historical regressions
@@ -123,6 +123,11 @@ Windows SSH, reading documentation and Korean reporting remain in AGENTS.md.
 | Update documentation with code (twice) | The PR check compares production paths with the first parent. Against 92e0588^ at 92e0588 it requested an update to README.md or docs/. test_documentation_required_only_for_production_changes covers the test and CI exceptions. Relevance is reviewed by a person. |
 | 100% coverage | Windows cargo llvm-cov gates Rust crate lines and functions at 100%. Baseline failed with 1,164/1,170 Windows lines and 1,157/1,162 macOS. The pipe success path now runs on Windows. Sharing the same vector iterator type across live-loop scenarios resolves five missed lines in LLVM's per-instantiation accounting. |
 | Include e2e | Existing cargo test --release runs binary_plays_over_tcp. The bridge job additionally runs both fixture commands and checks three TCP frames. |
+
+At e219c3a, extending only the inline example property's input range from 5..21 to 5..22 triggered the
+documentation requirement. The example now imports that property from tests/examples/compare_encoders.rs.
+test_example_property_change_needs_docs_only_with_implementation checks that editing the property alone
+passes and editing the implementation in the same diff requires documentation.
 
 Coverage percentages refer to Rust crate lines and functions. Bridge, scripts and the offline example use separate suites.
 

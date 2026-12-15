@@ -45,6 +45,25 @@ class RepoCheck(unittest.TestCase):
         self.index.write_text('[Playbook](playbook.md)\n[Broken](absent.md "Title")')
         self.check("links to missing absent.md")
 
+    def test_example_property_change_needs_docs_only_with_implementation(self):
+        repo = CHECK.parents[1]
+        example = Path("examples/compare_encoders.rs")
+        sources = [repo / example, *(repo / "tests").rglob(example.name)]
+        for source in sources:
+            target = self.root / source.relative_to(repo)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+        self.git("add", ".")
+        self.base = self.git("write-tree").strip()
+
+        name = b"fn finished_runs_split_per_character"
+        prop = next(path for path in self.root.rglob(example.name) if name in path.read_bytes())
+        prop.write_bytes(prop.read_bytes().replace(name, name + b"_extended"))
+        self.check()
+        implementation = self.root / example
+        implementation.write_bytes(implementation.read_bytes() + b"\n// implementation change\n")
+        self.check("Update README.md")
+
     def test_documentation_required_only_for_production_changes(self):
         for path in ["tests/dataset.rs", "bridge/Sts2TasMod.Tests/Test.cs",
                      "scripts/tests/test.ps1", ".github/workflows/windows-exe.yml",
