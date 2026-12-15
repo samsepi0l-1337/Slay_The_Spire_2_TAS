@@ -122,28 +122,19 @@ public static class SnapshotFactory
             }
             if (card.TargetType.ToString() == "AnyEnemy")
             {
-                actions.AddRange(LiveTargets(enemies).Select(target => Act("play_card", ("hand_slot", slot), ("target_slot", target))));
+                actions.AddRange(LiveTargets(enemies).Select(target => Decisions.Act("play_card", ("hand_slot", slot), ("target_slot", target))));
                 continue;
             }
-            actions.Add(Act("play_card", ("hand_slot", slot)));
+            actions.Add(Decisions.Act("play_card", ("hand_slot", slot)));
         }
         actions.AddRange(PotionActions.Combat(player, enemies));
-        actions.Add(Act("end_turn"));
+        actions.Add(Decisions.Act("end_turn"));
         return actions;
     }
 
     internal static IEnumerable<int> LiveTargets(List<Dictionary<string, object?>> enemies)
     {
         return Enumerable.Range(0, enemies.Count).Where(target => Convert.ToInt32(enemies[target]["hp"]) > 0);
-    }
-
-    internal static Dictionary<string, object?> Act(string type, params (string Key, int Value)[] args)
-    {
-        return new Dictionary<string, object?>
-        {
-            ["action_type"] = type,
-            ["args"] = args.ToDictionary(arg => arg.Key, arg => arg.Value)
-        };
     }
 
     private static bool? ReadBool(object? target, params string[] names)

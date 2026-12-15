@@ -1,6 +1,5 @@
 using Godot;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
-using MegaCrit.Sts2.Core.Runs;
 
 namespace Sts2TasMod;
 
@@ -22,19 +21,6 @@ internal static class CharacterPick
         }
         _target = upper;
         GD.Print($"Sts2TasMod character target {_target}");
-    }
-
-    internal static string? Current()
-    {
-        try
-        {
-            var run = RunManager.Instance?.DebugOnlyGetState();
-            return run?.Players.Count > 0 ? run.Players[0].Character.Id.Entry : null;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
     }
 
     // Select() fires the delegate exactly like focusing the button; locked targets fall back to IRONCLAD.

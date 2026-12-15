@@ -51,6 +51,8 @@ proptest! {
         let (r, v, n, d): (Vec<f32>, Vec<f32>, Vec<f32>, Vec<bool>) = split(&steps);
         let (adv, ret) = gae(&r, &v, &n, &d, 0.99, 0.95);
         for t in 0..r.len() {
+            // |delta| <= 2 + .99 * 2 + 2. Terminal cuts only reduce this bound.
+            prop_assert!(adv[t].abs() <= 5.98 / (1.0 - 0.99 * 0.95) + 1e-4);
             prop_assert!((ret[t] - adv[t] - v[t]).abs() < 1e-4);
         }
         let mut done = d.clone();
@@ -93,7 +95,6 @@ proptest! {
             prop_assert!(requested.iter().all(|r| c.characters.contains(r)));
             prop_assert!(c.characters.iter().all(|k| c.stats.contains_key(k)));
             let mut unique = c.characters.clone();
-            unique.dedup();
             unique.sort();
             unique.dedup();
             prop_assert_eq!(unique.len(), c.characters.len());
@@ -170,7 +171,8 @@ proptest! {
     fn frame_reader_accepts_strictly_increasing_sequences(seqs in prop::collection::vec(-5i64..20, 1..30)) {
         let mut reader = FrameReader::default();
         let mut last: Option<i64> = None;
-        let line = |n| common::frame_line(n, &combat());
+        let fixture = combat();
+        let line = |n| common::frame_line(n, &fixture);
         for n in seqs {
             let ok = reader.accept(&line(n)).is_ok();
             prop_assert_eq!(ok, last.is_none_or(|l| n > l));
@@ -281,8 +283,8 @@ proptest! {
         let state = state_obs(&combat());
         let sets: Vec<Vec<ActionObs>> = widths.iter().enumerate().map(|(b, w)| {
             (0..*w).map(|i| ActionObs {
-                numeric: (0..ACTION_DIM).map(|j| ((seed as usize + b * 7 + i * 3 + j) % 11) as f32 / 11.0).collect(),
-                token: ((seed as usize + b + i) % (VOCAB as usize - 1)) as i64 + 1,
+                numeric: (0..ACTION_DIM).map(|j| ((seed as usize % 11 + b * 7 + i * 3 + j) % 11) as f32 / 11.0).collect(),
+                token: ((seed as usize % (VOCAB as usize - 1) + b + i) % (VOCAB as usize - 1)) as i64 + 1,
             }).collect()
         }).collect();
         let states: Vec<_> = sets.iter().map(|_| &state).collect();
@@ -291,7 +293,11 @@ proptest! {
             let refs: Vec<&[ActionObs]> = sets.iter().map(Vec::as_slice).collect();
             let (options, legal) = agent.padded_options(&refs);
             let batched = agent.batch_logits(&z, &options);
+            let probs = batched.masked_fill(&legal.logical_not(), -1e9).softmax(-1, tch::Kind::Float);
             for (b, set) in sets.iter().enumerate() {
+                let mass: Vec<f32> = Vec::try_from(probs.get(b as i64)).unwrap();
+                assert!(mass[set.len()..].iter().all(|p| *p == 0.0));
+                assert!((mass[..set.len()].iter().sum::<f32>() - 1.0).abs() < 1e-5);
                 let one: Vec<&ActionObs> = set.iter().collect();
                 let single = agent.logits(&z.get(b as i64), &agent.options(&one));
                 let row = batched.get(b as i64).narrow(0, 0, set.len() as i64);

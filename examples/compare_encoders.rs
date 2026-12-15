@@ -12,8 +12,8 @@ use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 use sts2_tas::dataset::{Record, load};
-use sts2_tas::encode::{BAG_LEN, BAGS, STATE_DIM, StateObs, VOCAB, state_obs};
-use sts2_tas::model::{Agent, NetConfig};
+use sts2_tas::encode::{STATE_DIM, StateObs, VOCAB, state_obs};
+use sts2_tas::model::{Agent, NetConfig, mlp, pool_bags, state_tensors};
 use tch::nn::{self, Module, OptimizerConfig};
 use tch::{Device, Kind, Tensor};
 
@@ -74,51 +74,6 @@ fn split(records: Vec<Record>) -> (Vec<Sample>, Vec<Sample>, usize) {
     (train, test, count)
 }
 
-fn tensors(samples: &[&Sample]) -> (Tensor, Tensor) {
-    let numeric: Vec<f32> = samples
-        .iter()
-        .flat_map(|s| s.state.numeric.iter().copied())
-        .collect();
-    let bags: Vec<i64> = samples
-        .iter()
-        .flat_map(|s| s.state.bags.iter().copied())
-        .collect();
-    let b = samples.len() as i64;
-    (
-        Tensor::from_slice(&numeric).view([b, STATE_DIM as i64]),
-        Tensor::from_slice(&bags).view([b, BAGS as i64, BAG_LEN as i64]),
-    )
-}
-
-/// Mean-pooled embeddings of the chosen bags: [B, bags * embed].
-fn pooled(embedding: &nn::Embedding, bags: &Tensor, which: &[i64]) -> Tensor {
-    let picked = bags.index_select(1, &Tensor::from_slice(which));
-    let mask = picked.ne(0).unsqueeze(-1).to_kind(Kind::Float);
-    let sum =
-        (embedding.forward(&picked) * &mask).sum_dim_intlist([2i64].as_slice(), false, Kind::Float);
-    (sum / mask
-        .sum_dim_intlist([2i64].as_slice(), false, Kind::Float)
-        .clamp_min(1.0))
-    .flatten(1, 2)
-}
-
-fn mlp(p: nn::Path, input: i64, hidden: i64, output: i64, depth: usize) -> nn::Sequential {
-    let mut seq = nn::seq();
-    let mut width = input;
-    for layer in 0..depth {
-        seq = seq
-            .add(nn::linear(
-                &p / format!("l{layer}"),
-                width,
-                hidden,
-                Default::default(),
-            ))
-            .add_fn(|x| x.relu());
-        width = hidden;
-    }
-    seq.add(nn::linear(&p / "out", width, output, Default::default()))
-}
-
 struct SelfFirst {
     embedding: nn::Embedding,
     me: nn::Sequential,
@@ -139,21 +94,20 @@ impl SelfFirst {
     }
 
     fn forward(&self, samples: &[&Sample]) -> Tensor {
-        let (numeric, bags) = tensors(samples);
-        let (numeric, bags) = (&numeric, &bags);
+        let states: Vec<_> = samples.iter().map(|s| &s.state).collect();
+        let (numeric, bags) = state_tensors(&states, Device::Cpu);
+        let pooled = |indices: &[i64]| {
+            pool_bags(
+                &self.embedding,
+                &bags.index_select(1, &Tensor::from_slice(indices)),
+            )
+        };
         let me = self.me.forward(&Tensor::cat(
-            &[
-                numeric.narrow(1, 0, SELF_SCALARS),
-                pooled(&self.embedding, bags, &SELF_BAGS),
-            ],
+            &[numeric.narrow(1, 0, SELF_SCALARS), pooled(&SELF_BAGS)],
             1,
         ));
         let z = self.joint.forward(&Tensor::cat(
-            &[
-                me,
-                numeric.shallow_clone(),
-                pooled(&self.embedding, bags, &SITUATION_BAGS),
-            ],
+            &[me, numeric.shallow_clone(), pooled(&SITUATION_BAGS)],
             1,
         ));
         self.value.forward(&z).squeeze_dim(-1)
@@ -242,4 +196,41 @@ fn main() -> Result<()> {
     println!("flat       held-out mse {fm:.4} ± {fs:.4}  {flat:?}");
     println!("self-first held-out mse {sm:.4} ± {ss:.4}  {first:?}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use sts2_tas::snapshot::Snapshot;
+
+    proptest! {
+        // 3f400d9, fc45213: incomplete runs must not shift another character's holdout.
+        #[test]
+        fn finished_runs_split_per_character(n in 5usize..21, interrupted in 0usize..5) {
+            let mut rows = Vec::new();
+            let mut expected = Vec::new();
+            for i in 0..n {
+                for character in ["IRONCLAD","SILENT"] {
+                    let mut snapshot = Snapshot::default();
+                    snapshot.player.character = Some(character.into());
+                    let mut row = Record {run: format!("{character}:{i}"), snapshot, chosen: 0, reward: 1., done: false};
+                    for _ in 0..interrupted {
+                        rows.push(Record {run:"interrupted".into(), reward:99., ..row.clone()});
+                    }
+                    rows.push(row.clone());
+                    row.reward = rows.len() as f32;
+                    row.done = true;
+                    if (i+1).is_multiple_of(5) {
+                        expected.extend([1. + GAMMA * row.reward, row.reward]);
+                    }
+                    rows.push(row);
+                }
+            }
+            let (train, test, runs) = split(rows);
+            prop_assert_eq!(runs, n * 2);
+            prop_assert_eq!(train.len()+test.len(), n * 4);
+            prop_assert_eq!(test.iter().map(|s|s.ret).collect::<Vec<_>>(), expected);
+        }
+    }
 }

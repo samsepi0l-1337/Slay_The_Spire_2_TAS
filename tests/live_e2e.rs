@@ -136,9 +136,12 @@ fn single_model_stops_on_clear_max_steps_and_observe_only() {
     cfg.max_steps = 2;
     let mut quiet = Vec::new();
     let summary = run(
-        vec![map(1), combat(), combat()]
-            .into_iter()
-            .map(|s| played(s, "DEFECT")),
+        vec![
+            played(map(1), "DEFECT"),
+            played(combat(), "DEFECT"),
+            played(combat(), "DEFECT"),
+        ]
+        .into_iter(),
         &mut quiet,
         &cfg,
     )
@@ -196,8 +199,8 @@ fn stalled_screen_is_not_learned_from() {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = config(dir.path(), &["IRONCLAD"]);
     cfg.ppo.rollout = 1000;
-    let frames = std::iter::repeat_n(combat(), STALL_LIMIT as usize + 10);
-    let summary = run(frames, &mut Vec::new(), &cfg).unwrap();
+    let frames = vec![combat(); STALL_LIMIT as usize + 10];
+    let summary = run(frames.into_iter(), &mut Vec::new(), &cfg).unwrap();
     assert_eq!(summary.commands, u64::from(STALL_LIMIT) + 10);
     assert_eq!(summary.stalled, 10);
     assert_eq!(summary.transitions, u64::from(STALL_LIMIT) - 1);

@@ -38,6 +38,7 @@ fn appends_loads_and_skips_a_torn_line() {
 fn rotates_past_the_size_cap() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE);
+    std::fs::write(dir.path().join("frames.old.jsonl"), b"previous rotation").unwrap();
     std::fs::File::create(&path)
         .unwrap()
         .set_len(MAX_BYTES + 1)
@@ -50,4 +51,31 @@ fn rotates_past_the_size_cap() {
         MAX_BYTES + 1
     );
     assert_eq!(load(&path).unwrap().len(), 1);
+}
+
+// fc45213: every interior cut of a 2-, 3- or 4-byte character loses only the torn row.
+#[test]
+fn append_recovers_after_a_torn_string() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE);
+    let mut expected = Vec::new();
+    for symbol in ["é", "글", "🂡"] {
+        for cut in 1..symbol.len() {
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .unwrap();
+            file.write_all(br#"{"run":""#).unwrap();
+            file.write_all(&symbol.as_bytes()[..cut]).unwrap();
+            drop(file);
+            append(dir.path(), &record(cut, true)).unwrap();
+            expected.push(cut);
+        }
+    }
+    let rows = load(&path).unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.chosen).collect::<Vec<_>>(),
+        expected
+    );
 }

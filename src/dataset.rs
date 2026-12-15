@@ -54,8 +54,8 @@ pub fn append(dir: &Path, record: &Record) -> Result<()> {
 pub fn load(path: &Path) -> Result<Vec<Record>> {
     let reader = BufReader::new(std::fs::File::open(path)?);
     Ok(reader
-        .lines()
+        .split(b'\n')
         .map_while(std::result::Result::ok)
-        .filter_map(|line| serde_json::from_str(&line).ok())
+        .filter_map(|line| serde_json::from_slice(&line).ok())
         .collect())
 }

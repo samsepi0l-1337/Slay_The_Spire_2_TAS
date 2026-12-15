@@ -19,14 +19,7 @@ internal static class RoomChoices
         if (Shown(NRestSiteRoom.Instance) is NRestSiteRoom rest)
         {
             var choices = RestOptions(rest);
-            // The game has no "leave" before an option is used: offer options until the proceed button unlocks, then only leave.
-            List<Dictionary<string, object?>> actions = rest.ProceedButton is { IsEnabled: true }
-                ? []
-                : choices.Select((c, i) => (c, i)).Where(p => (bool)p.c["enabled"]!).Select(p => Action("choose_rest_option", "choice_slot", p.i)).ToList();
-            if (actions.Count == 0)
-            {
-                actions.Add(Leave());
-            }
+            var actions = Decisions.Rest(rest.ProceedButton is { IsEnabled: true }, choices.Select(c => (bool)c["enabled"]!));
             return new World("rest", choices, actions);
         }
         if (Shown(NRun.Instance?.MerchantRoom) is NMerchantRoom shop)
@@ -37,19 +30,19 @@ internal static class RoomChoices
             // discard_potion is offered alongside so a slot can be freed first.
             var potionRoom = PlayerState.LocalPlayer()?.HasOpenPotionSlots ?? false;
             var actions = entries.Select((e, i) => (e, i))
-                .Where(p => p.e.IsStocked && p.e.EnoughGold && (potionRoom || p.e is not MerchantPotionEntry))
-                .Select(p => Action("shop_buy", "item_slot", p.i)).ToList();
-            actions.Add(Leave());
+                .Where(p => Decisions.CanBuy(p.e.IsStocked, p.e.EnoughGold, p.e is MerchantPotionEntry, potionRoom))
+                .Select(p => Decisions.Act("shop_buy", ("item_slot", p.i))).ToList();
+            actions.Add(Decisions.Act("leave_room"));
             return new World("shop", choices, actions);
         }
         if (Shown(NRun.Instance?.TreasureRoom) is NTreasureRoom treasure)
         {
             var plan = TreasurePlan.Choices(ChestOpened(treasure), RelicHolders(treasure).Select(RelicId));
             var choices = plan.Select(c => new Dictionary<string, object?> { ["kind"] = c.Kind, ["id"] = c.Id }).ToList();
-            var actions = choices.Select((_, i) => Action("choose_reward", "choice_slot", i)).ToList();
+            var actions = choices.Select((_, i) => Decisions.Act("choose_reward", ("choice_slot", i))).ToList();
             if (TreasurePlan.OffersLeave(plan, RelicsPending(treasure)))
             {
-                actions.Add(Leave());
+                actions.Add(Decisions.Act("leave_room"));
             }
             return new World("treasure", choices, actions);
         }
@@ -78,15 +71,11 @@ internal static class RoomChoices
         return false;
     }
 
-    internal static List<Dictionary<string, object?>> RestOptions(NRestSiteRoom rest)
-    {
-        var list = new List<Dictionary<string, object?>>();
-        foreach (var option in rest.Options)
+    private static List<Dictionary<string, object?>> RestOptions(NRestSiteRoom rest) =>
+        rest.Options.Select(option => new Dictionary<string, object?>
         {
-            list.Add(new Dictionary<string, object?> { ["kind"] = "rest", ["id"] = option.OptionId, ["enabled"] = option.IsEnabled });
-        }
-        return list;
-    }
+            ["kind"] = "rest", ["id"] = option.OptionId, ["enabled"] = option.IsEnabled
+        }).ToList();
 
     private static List<MerchantEntry> ShopEntries(NMerchantRoom shop)
     {
@@ -205,16 +194,6 @@ internal static class RoomChoices
     {
         var field = room.GetType().GetField("_hasChestBeenOpened", BindingFlags.Instance | BindingFlags.NonPublic);
         return field is null ? RelicHolders(room).Count > 0 : field.GetValue(room) is true;
-    }
-
-    private static Dictionary<string, object?> Action(string type, string key, int slot)
-    {
-        return new Dictionary<string, object?> { ["action_type"] = type, ["args"] = new Dictionary<string, int> { [key] = slot } };
-    }
-
-    private static Dictionary<string, object?> Leave()
-    {
-        return new Dictionary<string, object?> { ["action_type"] = "leave_room", ["args"] = new Dictionary<string, int>() };
     }
 
     private static Node? Shown(Node? node)

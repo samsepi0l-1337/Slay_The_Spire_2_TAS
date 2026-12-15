@@ -34,11 +34,7 @@ internal static class EventReward
         }
         for (var slot = 0; slot < count; slot++)
         {
-            actions.Add(new Dictionary<string, object?>
-            {
-                ["action_type"] = "choose_event_option",
-                ["args"] = new Dictionary<string, int> { ["choice_slot"] = slot }
-            });
+            actions.Add(Decisions.Act("choose_event_option", ("choice_slot", slot)));
         }
         return actions;
     }
