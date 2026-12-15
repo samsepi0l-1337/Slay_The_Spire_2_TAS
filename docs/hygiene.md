@@ -128,21 +128,21 @@ Coverage percentages refer to Rust crate lines and functions. Bridge, scripts an
 
 ## Timing
 
-Median [minimum, maximum] of three warm runs. Windows SSH used a Ryzen 7 5800X (16 logical CPUs),
-Rust 1.100.1 and .NET SDK 10.0.404. Warmup runs are excluded from the samples.
+Median [minimum, maximum] of three runs. Local measurements used warm builds, excluding warmup runs.
+Windows SSH used a Ryzen 7 5800X (16 logical CPUs), Rust 1.100.1 and .NET SDK 10.0.404.
 Uptime uses days + hh:mm:ss since boot and Win32_Processor.LoadPercentage at sample start.
 
-| Work | 5a91ec3 | Candidate |
+| Work | Baseline | Candidate |
 | --- | --- | --- |
 | Parse 2,099 frames, ms | 58.47 [58.47, 65.53] | 55.41 [53.59, 56.79] |
 | Encode states and actions, ms | 16.26 [15.80, 16.62] | 8.22 [8.08, 8.31] |
 | Evaluate policies and values, ms | 619.63 [618.98, 649.63] | 558.67 [553.26, 570.21] |
 | 128 transitions including evaluation, update and save, ms | 243.72 [242.10, 248.02] | 228.23 [221.13, 228.82] |
-| Same original Windows repo check, s | 28.89 [28.14, 28.98] | 27.17 [27.09, 27.37] |
-| Repo check including added tests and documentation check, s | — | 30.39 [30.31, 30.75] |
-| Same original Windows CI commands in sequence, s | 14.03 [13.83, 14.17] | 13.82 [13.36, 15.19] |
-| Local Windows CI commands with additional checks in parallel, s | — | 24.71 [24.37, 32.17] |
-| Hosted Windows workflow, s | 368 [352, 398] | pending branch publication |
+| Same original Windows repo check, s | 28.89 [28.14, 28.98] | 27.83 [27.55, 30.55] |
+| Full repo check including added tests and documentation check, s | 28.89 [28.14, 28.98] | 37.55 [37.10, 40.42] |
+| Hosted Windows workflow, s | 368 [352, 398] | 232 [226, 252] |
+| Original Windows CI commands in sequence, local at 239ded8, s | 14.03 [13.83, 14.17] | 13.82 [13.36, 15.19] |
+| Expanded Windows CI commands in parallel, local at 239ded8, s | — | 24.71 [24.37, 32.17] |
 
 - Replay samples averaged 15 parse, 60 encode, two evaluation and three rollout passes per process.
   Before 5d 04:03:42/44%, 04:03:49/29%, 04:03:57/42%. After 5d 05:36:39/21%, 05:36:46/23%, 05:36:53/19%.
@@ -150,15 +150,28 @@ Uptime uses days + hh:mm:ss since boot and Win32_Processor.LoadPercentage at sam
   Encoding improved beyond the spreads. Lower CPU load may explain the evaluation and update timings.
 - Original repo check ran fmt, clippy, llvm-cov, Release mod build, debug xUnit and both PowerShell scripts.
   The mod used copies of the installed game assemblies in an isolated deployment directory. New checks include
-  the offline split test, fixture build and TCP exercise, and source/index validation. Before 5d 04:12:54/26%,
-  04:13:24/43%, 04:13:54/31%. After 5d 04:46:12/29%, 04:46:44/20%, 04:47:16/23%.
+  the offline split test, fixture build and TCP exercise, source/index validation and scripts/tests/check_repo.py.
+  Before (5a91ec3) 5d 04:12:54/26%, 04:13:24/43%, 04:13:54/31%. After (85dfb68) 5d 05:41:56/26%,
+  05:42:38/26%, 05:43:16/31%. The original command timings overlap. All three expanded checks finished under 300 s.
 - Local Windows CI used warm Cargo artifacts and one host, with four concurrent command groups after the split.
   Before 5d 04:27:45/37%, 04:28:01/26%, 04:28:16/37%. After 5d 04:48:27/38%, 04:48:42/24%, 04:48:58/37%
   for the original sequence (within spread), 04:44:15/40%, 04:44:41/28%, 04:45:14/28% for the expanded suite.
-  Hosted runs 49070539365, 48977837422 and 48971452269 took 398, 352 and 368 seconds from start to update.
-  Their format/lint steps took 127, 105 and 116 seconds, release tests 186, 171 and 171, and smoke 28, 26 and 27.
-  These runners did not log uptime. Lint, release, bridge and coverage now run independently and feed the
-  windows check. Hosted completion under 300 seconds remains unverified until the workflow runs on the branch.
 - The 12-core Mac was heavily loaded throughout. Its Rust checks took 39.22 [33.84, 41.79] seconds before and
-  84.06 [79.00, 89.93] after. Uptime and one-minute load before were 15d 09:23/132.41, 09:24/118.11,
+  84.06 [79.00, 89.93] at 239ded8. Uptime and one-minute load before were 15d 09:23/132.41, 09:24/118.11,
   09:24/117.78 and after 15d 10:05/68.22, 10:07/66.19, 10:08/61.36. These timings are inconclusive.
+
+### Hosted Windows CI
+
+Elapsed seconds span run_started_at through updated_at, including the final windows check.
+Historical PR runs 49070539365 (804d877), 48977837422 (4932ca3) and 48971452269 (8ca2b4a) took
+398, 352 and 368 seconds. Format/lint took 127, 105 and 116 seconds, release tests 186, 171 and 171,
+and smoke 28, 26 and 27. The historical runners lack load measurements, so the speedup is unproven.
+
+All three dispatches at 85dfb68 passed under 300 seconds. Release was the longest job each time.
+Each job cell gives elapsed seconds and runner uptime (mm:ss) / CPU at job start.
+
+| Run | Total (s) | Release | Coverage | Lint | Bridge |
+| --- | ---: | --- | --- | --- | --- |
+| 49639283925 | 232 | 220 (05:45/30%) | 171 (03:29/49%) | 154 (01:57/34%) | 63 (06:17/19%) |
+| 49639372834 | 226 | 214 (03:00/31%) | 210 (05:06/26%) | 185 (08:21/19%) | 63 (07:30/9%) |
+| 49639410937 | 252 | 239 (02:12/14%) | 189 (04:43/7%) | 142 (05:05/30%) | 67 (06:16/35%) |
