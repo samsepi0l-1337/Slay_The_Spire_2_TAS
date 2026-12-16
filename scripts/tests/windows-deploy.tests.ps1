@@ -73,7 +73,8 @@ foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; note = $n
     Set-Content (Join-Path $dir "status.json") $case.json
     $said = @(); $command = ""
     try {
-        $said = @(& (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0)
+        # Piped so the lines written before the captured throw are kept.
+        & (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0 | ForEach-Object { $said += $_ }
     } catch {
         $command = $_.Exception.Message
         if (-not $command.StartsWith("captured: ")) { throw }
