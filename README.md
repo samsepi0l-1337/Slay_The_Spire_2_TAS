@@ -33,8 +33,8 @@ scheduled tasks fail with `0xC0000142`; `steam.exe` from ssh runs it in session 
 opens `steam://rungameid/2868840`. Run `sts2-launcher.cmd` from the Startup folder once (or log in again). With
 `-ManualLaunch` it waits for the game to be closed instead of killing it (and again if the game is relaunched before
 the new mod is deployed); `scripts/windows-restart.ps1` ends a live round
-by waiting for the run in progress to end (at most `-WaitRunMinutes`, default 30; a launch abandons a saved run), arming
-that redeploy task and closing the game, so the next round runs the rebuilt mod. `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
+by arming that redeploy task, waiting for the run in progress to end (at most `-WaitRunMinutes`, default 30; a launch abandons a saved run)
+and closing the game, so the next round runs the rebuilt mod. `scripts/windows-watch.ps1` prints status, recent runs and mod log lines. `tch` downloads libtorch 2.15.0 on Windows.
 
 ## Safety
 

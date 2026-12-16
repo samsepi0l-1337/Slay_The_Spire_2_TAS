@@ -8,20 +8,6 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $play = Join-Path $PSScriptRoot "windows-play.ps1"
 $dir = if ([IO.Path]::IsPathRooted($ModelDir)) { $ModelDir } else { Join-Path $Repo $ModelDir }
 $log = Join-Path $dir "redeploy.log"
-. (Join-Path $PSScriptRoot "windows-deploy.ps1")
-$statusFile = Join-Path $dir "status.json"
-# A missing file means no agent; an empty one is being rewritten (live.rs truncates, then writes), so it throws to be
-# polled again like half-written JSON.
-$readStatus = {
-    if (-not (Test-Path $statusFile)) { return $null }
-    $raw = Get-Content $statusFile -Raw
-    if ([string]::IsNullOrWhiteSpace($raw)) { throw "status.json is being rewritten" }
-    $raw | ConvertFrom-Json
-}
-$ended = Wait-RunBoundary $readStatus ($WaitRunMinutes * 6) {
-    Start-Sleep -Seconds 10
-}
-if (-not $ended) { Write-Output "run still in progress after $WaitRunMinutes min; closing anyway" }
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $Repo `
     -Argument "-NoProfile -ExecutionPolicy Bypass -Command `"& '$play' -Characters '$Characters' -ModelDir '$ModelDir' -ManualLaunch *> '$log'`""
 $user = (Get-Process explorer -IncludeUserName | Select-Object -First 1).UserName
@@ -35,5 +21,19 @@ while ((Get-ScheduledTask -TaskName STS2TasRedeploy).State -ne "Running") {
     Start-Sleep -Seconds 1
 }
 Start-Sleep -Seconds 5
+. (Join-Path $PSScriptRoot "windows-deploy.ps1")
+$statusFile = Join-Path $dir "status.json"
+# A missing file means no agent; an empty one is being rewritten (live.rs truncates, then writes), so it throws to be
+# polled again like half-written JSON.
+$readStatus = {
+    if (-not (Test-Path $statusFile)) { return $null }
+    $raw = Get-Content $statusFile -Raw
+    if ([string]::IsNullOrWhiteSpace($raw)) { throw "status.json is being rewritten" }
+    $raw | ConvertFrom-Json
+}
+# The redeploy task is already waiting for the game to close, so the game is closed within one 2 s poll of the run end,
+# before the bridge embarks on the next run (live.rs counts the run on the game-over frame).
+$ended = Wait-RunBoundary $readStatus ($WaitRunMinutes * 30) { Start-Sleep -Seconds 2 }
+if (-not $ended) { Write-Output "run still in progress after $WaitRunMinutes min; closing anyway" }
 Get-Process SlayTheSpire2 -ErrorAction SilentlyContinue | Stop-Process -Force
 Write-Output "game closed; redeploy will rebuild, deploy and request a launch"

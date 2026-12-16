@@ -26,8 +26,9 @@ function Wait-RunBoundary([scriptblock]$ReadStatus, [int]$Polls, [scriptblock]$S
         if ($read) {
             if ($null -eq $now) { return $true }
             if ($null -eq $start) { $start = $now }
-            # Not phase "menu": loading frames between rooms report phase=menu, ui=loading (RunFlow.OutOfCombat).
-            if ($now.runs -ne $start.runs -or $now.ui -in "menu", "game_over" -or $now.phase -eq "terminal") { return $true }
+            # Not phase "menu" (loading between rooms: phase=menu, ui=loading) nor "terminal" (also every won fight,
+            # SnapshotFactory: combat.IsOverOrEnding); a death or a clear moves the run counter.
+            if ($now.runs -ne $start.runs -or $now.ui -in "menu", "game_over") { return $true }
         }
         if ($i -lt $Polls) { & $Sleep }
     }

@@ -53,13 +53,15 @@ $combat = [pscustomobject]@{ runs = 3; ui = $null; phase = "combat" }
 $script:sleeps = 0
 Assert (Wait-RunBoundary { $null } 5 { $script:sleeps++ }) "no agent status: nothing to wait for"
 Assert (Wait-RunBoundary (Statuses @($combat, $combat, [pscustomobject]@{ runs = 4; ui = $null; phase = "combat" })) 5 { $script:sleeps++ }) "run counter moved"
-foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = "game_over"; phase = "combat" }, @{ ui = $null; phase = "terminal" })) {
+foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = "game_over"; phase = "terminal" })) {
     $at = [pscustomobject]@{ runs = 3; ui = $end.ui; phase = $end.phase }
     Assert (Wait-RunBoundary (Statuses @($combat, $at)) 5 { }) "boundary at ui=$($end.ui) phase=$($end.phase)"
 }
 # PR #26 review: a loading frame between rooms (phase=menu, ui=loading) is not the end of the run.
 $loadingFrame = [pscustomobject]@{ runs = 3; ui = "loading"; phase = "menu" }
 Assert (-not (Wait-RunBoundary (Statuses @($combat, $loadingFrame)) 3 { })) "loading between rooms keeps waiting"
+$wonFight = [pscustomobject]@{ runs = 3; ui = "world"; phase = "terminal" }
+Assert (-not (Wait-RunBoundary (Statuses @($combat, $wonFight)) 3 { })) "a won fight (phase=terminal) keeps waiting"
 $script:sleeps = 0
 Assert (-not (Wait-RunBoundary (Statuses @($combat)) 4 { $script:sleeps++ })) "gives up after the poll limit"
 Assert ($script:sleeps -eq 4) "sleeps between polls only"
@@ -72,23 +74,28 @@ $script:sleeps = 0
 Assert (Wait-RunBoundary (Statuses @([pscustomobject]@{ runs = 0; ui = "menu"; phase = "menu" })) 4 { $script:sleeps++ }) "already between runs"
 Assert ($script:sleeps -eq 0) "no wait between runs"
 
-# Round 42: windows-restart reads a real status.json (its scriptblock once resolved $status to the function's own
-# parameter and threw before the redeploy task was registered).
+# Round 42 / PR #26: windows-restart arms the redeploy task, then waits for the run to end, then closes the game; it
+# reads a real status.json (its scriptblock once resolved $status to the function's own parameter).
+function New-ScheduledTaskAction { "action" }
+function New-ScheduledTaskSettingsSet { "settings" }
+function New-ScheduledTaskPrincipal { "principal" }
+function Register-ScheduledTask { $script:calls += "register" }
+function Start-ScheduledTask { $script:calls += "start" }
+function Get-ScheduledTask { [pscustomobject]@{ State = "Running" } }
+function Start-Sleep { }
+function Get-Process { if ($args -contains "explorer") { [pscustomobject]@{ UserName = "PC\\player" } } else { $script:calls += "close" } }
 $dir = Join-Path ([IO.Path]::GetTempPath()) "tas-restart-$PID"
 New-Item -ItemType Directory -Force $dir | Out-Null
-foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; note = $null },
-                    @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; note = "run still in progress after 0 min; closing anyway" },
-                    @{ json = ''; note = "run still in progress after 0 min; closing anyway" })) {
+$late = "run still in progress after 0 min; closing anyway"
+foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; said = @("start", "close") },
+                    @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; said = @("start", $late, "close") },
+                    @{ json = ''; said = @("start", $late, "close") })) {
     Set-Content (Join-Path $dir "status.json") $case.json
-    $said = @(); $command = ""
-    try {
-        # Piped so the lines written before the captured throw are kept.
-        & (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0 | ForEach-Object { $said += $_ }
-    } catch {
-        $command = $_.Exception.Message
-        if (-not $command.StartsWith("captured: ")) { throw }
+    $script:calls = @()
+    & (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0 | ForEach-Object {
+        if ($_ -eq $late) { $script:calls += $_ }
     }
-    Assert ($command.StartsWith("captured: ")) "restart reaches the redeploy task with status $($case.json)"
-    Assert ((@($said) -contains $case.note) -or ($null -eq $case.note -and $said.Count -eq 0)) "restart says '$($case.note)'"
+    $seen = @($script:calls | Where-Object { $_ -ne "register" })
+    Assert (($seen -join "|") -eq ($case.said -join "|")) "restart with status '$($case.json)': $($case.said -join ' -> ')"
 }
 Remove-Item -Recurse -Force $dir
