@@ -12,6 +12,7 @@
     <Compile Include="..\Sts2TasMod\Decisions.cs" />
     <Compile Include="..\Sts2TasMod\ProceededScreens.cs" />
     <Compile Include="..\Sts2TasMod\RewardSync.cs" />
+    <Compile Include="..\Sts2TasMod\StrandedMap.cs" />
     <Compile Include="..\Sts2TasMod\TreasurePlan.cs" />
   </ItemGroup>
   <ItemGroup>
