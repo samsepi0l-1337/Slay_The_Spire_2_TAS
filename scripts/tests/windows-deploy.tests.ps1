@@ -53,10 +53,13 @@ $combat = [pscustomobject]@{ runs = 3; ui = $null; phase = "combat" }
 $script:sleeps = 0
 Assert (Wait-RunBoundary { $null } 5 { $script:sleeps++ }) "no agent status: nothing to wait for"
 Assert (Wait-RunBoundary (Statuses @($combat, $combat, [pscustomobject]@{ runs = 4; ui = $null; phase = "combat" })) 5 { $script:sleeps++ }) "run counter moved"
-foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = $null; phase = "menu" }, @{ ui = $null; phase = "terminal" })) {
+foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = "game_over"; phase = "combat" }, @{ ui = $null; phase = "terminal" })) {
     $at = [pscustomobject]@{ runs = 3; ui = $end.ui; phase = $end.phase }
     Assert (Wait-RunBoundary (Statuses @($combat, $at)) 5 { }) "boundary at ui=$($end.ui) phase=$($end.phase)"
 }
+# PR #26 review: a loading frame between rooms (phase=menu, ui=loading) is not the end of the run.
+$loadingFrame = [pscustomobject]@{ runs = 3; ui = "loading"; phase = "menu" }
+Assert (-not (Wait-RunBoundary (Statuses @($combat, $loadingFrame)) 3 { })) "loading between rooms keeps waiting"
 $script:sleeps = 0
 Assert (-not (Wait-RunBoundary (Statuses @($combat)) 4 { $script:sleeps++ })) "gives up after the poll limit"
 Assert ($script:sleeps -eq 4) "sleeps between polls only"
@@ -74,7 +77,8 @@ Assert ($script:sleeps -eq 0) "no wait between runs"
 $dir = Join-Path ([IO.Path]::GetTempPath()) "tas-restart-$PID"
 New-Item -ItemType Directory -Force $dir | Out-Null
 foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; note = $null },
-                    @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; note = "run still in progress after 0 min; closing anyway" })) {
+                    @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; note = "run still in progress after 0 min; closing anyway" },
+                    @{ json = ''; note = "run still in progress after 0 min; closing anyway" })) {
     Set-Content (Join-Path $dir "status.json") $case.json
     $said = @(); $command = ""
     try {

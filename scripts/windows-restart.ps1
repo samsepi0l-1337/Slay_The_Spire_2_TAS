@@ -10,7 +10,15 @@ $dir = if ([IO.Path]::IsPathRooted($ModelDir)) { $ModelDir } else { Join-Path $R
 $log = Join-Path $dir "redeploy.log"
 . (Join-Path $PSScriptRoot "windows-deploy.ps1")
 $statusFile = Join-Path $dir "status.json"
-$ended = Wait-RunBoundary { if (Test-Path $statusFile) { Get-Content $statusFile -Raw | ConvertFrom-Json } } ($WaitRunMinutes * 6) {
+# A missing file means no agent; an empty one is being rewritten (live.rs truncates, then writes), so it throws to be
+# polled again like half-written JSON.
+$readStatus = {
+    if (-not (Test-Path $statusFile)) { return $null }
+    $raw = Get-Content $statusFile -Raw
+    if ([string]::IsNullOrWhiteSpace($raw)) { throw "status.json is being rewritten" }
+    $raw | ConvertFrom-Json
+}
+$ended = Wait-RunBoundary $readStatus ($WaitRunMinutes * 6) {
     Start-Sleep -Seconds 10
 }
 if (-not $ended) { Write-Output "run still in progress after $WaitRunMinutes min; closing anyway" }
