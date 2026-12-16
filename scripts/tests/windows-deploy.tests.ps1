@@ -96,6 +96,6 @@ foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; said = @(
         if ($_ -eq $late) { $script:calls += $_ }
     }
     $seen = @($script:calls | Where-Object { $_ -ne "register" })
-    Assert (($seen -join "|") -eq ($case.said -join "|")) "restart with status '$($case.json)': $($case.said -join ' -> ')"
+    Assert (($seen -join "|") -eq ($case.said -join "|")) "[$($seen -join "|")] restart with status '$($case.json)': $($case.said -join ' -> ')"
 }
 Remove-Item -Recurse -Force $dir
