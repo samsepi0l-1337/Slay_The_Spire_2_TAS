@@ -168,15 +168,6 @@ internal static class RoomChoices
                 return;
         }
     }
-        if (slot is int index && index >= 0 && index < holders.Count)
-        {
-            _ = Nodes.ClickControl(holders[index]) || Nodes.ForceClickRaw(holders[index]);
-            GD.Print($"Sts2TasMod treasure relic {RelicId(holders[index])}");
-            return;
-        }
-        room.ProceedButton?.ForceClick();
-        GD.Print("Sts2TasMod treasure proceed");
-    }
 
     /// Relic holders exist (enabled, visible) before the chest opens but have no model yet; reading it threw
     /// "Model was accessed before it was set" on every frame (live: 1245 failed snapshots, nothing offered).
