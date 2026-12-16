@@ -46,3 +46,58 @@ foreach ($characters in "all", "SILENT", "DEFECT,SILENT", "IRONCLAD,DEFECT,REGEN
         Assert ($command.Contains("-Characters '$characters' -ModelDir '$dir' -ManualLaunch")) "preserve $characters and $dir"
     }
 }
+
+# Round 42: restart waits for the run in progress to end instead of abandoning it.
+function Statuses([object[]]$List) { $script:seq = $List; $script:at = 0; { $script:seq[[Math]::Min($script:at++, $script:seq.Count - 1)] } }
+$combat = [pscustomobject]@{ runs = 3; ui = $null; phase = "combat" }
+$script:sleeps = 0
+Assert (Wait-RunBoundary { $null } 5 { $script:sleeps++ }) "no agent status: nothing to wait for"
+Assert (Wait-RunBoundary (Statuses @($combat, $combat, [pscustomobject]@{ runs = 4; ui = $null; phase = "combat" })) 5 { $script:sleeps++ }) "run counter moved"
+foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = "game_over"; phase = "terminal" })) {
+    $at = [pscustomobject]@{ runs = 3; ui = $end.ui; phase = $end.phase }
+    Assert (Wait-RunBoundary (Statuses @($combat, $at)) 5 { }) "boundary at ui=$($end.ui) phase=$($end.phase)"
+}
+# PR #26 review: a loading frame between rooms (phase=menu, ui=loading) is not the end of the run.
+$loadingFrame = [pscustomobject]@{ runs = 3; ui = "loading"; phase = "menu" }
+Assert (-not (Wait-RunBoundary (Statuses @($combat, $loadingFrame)) 3 { })) "loading between rooms keeps waiting"
+$wonFight = [pscustomobject]@{ runs = 3; ui = "world"; phase = "terminal" }
+Assert (-not (Wait-RunBoundary (Statuses @($combat, $wonFight)) 3 { })) "a won fight (phase=terminal) keeps waiting"
+$script:sleeps = 0
+Assert (-not (Wait-RunBoundary (Statuses @($combat)) 4 { $script:sleeps++ })) "gives up after the poll limit"
+Assert ($script:sleeps -eq 4) "sleeps between polls only"
+# PR #26 review: a half-written status.json throws; keep polling instead of failing the restart.
+$script:reads = 0
+$torn = { $script:reads++; if ($script:reads -le 2) { throw "Invalid JSON primitive" }; if ($script:reads -eq 3) { $combat } else { [pscustomobject]@{ runs = 4; ui = $null; phase = "combat" } } }
+Assert (Wait-RunBoundary $torn 5 { }) "unreadable status polls again, then sees the run end"
+Assert (-not (Wait-RunBoundary { throw "Invalid JSON primitive" } 3 { })) "status never readable: gives up after the poll limit"
+$script:sleeps = 0
+Assert (Wait-RunBoundary (Statuses @([pscustomobject]@{ runs = 0; ui = "menu"; phase = "menu" })) 4 { $script:sleeps++ }) "already between runs"
+Assert ($script:sleeps -eq 0) "no wait between runs"
+
+# Round 42 / PR #26: windows-restart arms the redeploy task, then waits for the run to end, then closes the game; it
+# reads a real status.json (its scriptblock once resolved $status to the function's own parameter). The mocks record
+# into $global: because $script: inside them is windows-restart's scope when it calls them.
+function New-ScheduledTaskAction { "action" }
+function New-ScheduledTaskSettingsSet { "settings" }
+function New-ScheduledTaskPrincipal { "principal" }
+function Register-ScheduledTask { $global:restartCalls += "register" }
+function Start-ScheduledTask { $global:restartCalls += "start" }
+function Get-ScheduledTask { [pscustomobject]@{ State = "Running" } }
+function Start-Sleep { }
+function Get-Process { if ($args -contains "explorer") { [pscustomobject]@{ UserName = "PC\\player" } } else { $global:restartCalls += "close" } }
+$dir = Join-Path ([IO.Path]::GetTempPath()) "tas-restart-$PID"
+New-Item -ItemType Directory -Force $dir | Out-Null
+$late = "run still in progress after 0 min; closing anyway"
+foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; said = @("start", "close") },
+                    @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; said = @("start", $late, "close") },
+                    @{ json = ''; said = @("start", $late, "close") })) {
+    Set-Content (Join-Path $dir "status.json") $case.json
+    $global:restartCalls = @()
+    & (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0 | ForEach-Object {
+        if ($_ -eq $late) { $global:restartCalls += $_ }
+    }
+    $seen = @($global:restartCalls | Where-Object { $_ -ne "register" })
+    Assert (($seen -join "|") -eq ($case.said -join "|")) "restart with status '$($case.json)': $($case.said -join ' -> ')"
+}
+Remove-Item -Recurse -Force $dir
+Remove-Variable -Scope Global restartCalls
