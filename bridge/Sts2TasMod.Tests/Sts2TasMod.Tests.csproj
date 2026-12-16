@@ -8,6 +8,7 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Sts2TasMod\CombatGate.cs" />
     <Compile Include="..\Sts2TasMod\Decisions.cs" />
     <Compile Include="..\Sts2TasMod\ProceededScreens.cs" />
     <Compile Include="..\Sts2TasMod\RewardSync.cs" />
