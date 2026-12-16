@@ -149,10 +149,13 @@ internal static class RoomChoices
         switch (TreasurePlan.Step(ChestOpened(room), RelicsPending(room), slot, holders.Count))
         {
             case TreasurePlan.Move.OpenChest:
-                if (room.GetNodeOrNull<Node>("Chest") is Node chest)
+                // Proceeding instead would strand the run on a map with travel disabled, so a missing chest is logged.
+                if ((room.GetNodeOrNull<Node>("Chest") ?? Nodes.FindType(room, "NTreasureButton")) is not Node chest)
                 {
-                    _ = Nodes.ClickControl(chest) || Nodes.ForceClickRaw(chest);
+                    GD.PrintErr("Sts2TasMod treasure chest not found");
+                    return;
                 }
+                _ = Nodes.ClickControl(chest) || Nodes.ForceClickRaw(chest);
                 GD.Print("Sts2TasMod treasure open chest");
                 return;
             case TreasurePlan.Move.Wait:
