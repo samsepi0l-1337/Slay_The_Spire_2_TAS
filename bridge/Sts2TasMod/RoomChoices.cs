@@ -146,20 +146,30 @@ internal static class RoomChoices
     private static void Treasure(NTreasureRoom room, int? slot)
     {
         var holders = RelicHolders(room);
-        if (slot is not null && !ChestOpened(room) && room.GetNodeOrNull<Node>("Chest") is Node chest)
+        switch (TreasurePlan.Step(ChestOpened(room), RelicsPending(room), slot, holders.Count))
         {
-            _ = Nodes.ClickControl(chest) || Nodes.ForceClickRaw(chest);
-            GD.Print("Sts2TasMod treasure open chest");
-            return;
+            case TreasurePlan.Move.OpenChest:
+                // Proceeding instead would strand the run on a map with travel disabled, so a missing chest is logged.
+                if ((room.GetNodeOrNull<Node>("Chest") ?? Nodes.FindType(room, "NTreasureButton")) is not Node chest)
+                {
+                    GD.PrintErr("Sts2TasMod treasure chest not found");
+                    return;
+                }
+                _ = Nodes.ClickControl(chest) || Nodes.ForceClickRaw(chest);
+                GD.Print("Sts2TasMod treasure open chest");
+                return;
+            case TreasurePlan.Move.Wait:
+                GD.Print("Sts2TasMod treasure relics spawning");
+                return;
+            case TreasurePlan.Move.TakeRelic:
+                _ = Nodes.ClickControl(holders[slot!.Value]) || Nodes.ForceClickRaw(holders[slot.Value]);
+                GD.Print($"Sts2TasMod treasure relic {RelicId(holders[slot.Value])}");
+                return;
+            default:
+                room.ProceedButton?.ForceClick();
+                GD.Print("Sts2TasMod treasure proceed");
+                return;
         }
-        if (slot is int index && index >= 0 && index < holders.Count)
-        {
-            _ = Nodes.ClickControl(holders[index]) || Nodes.ForceClickRaw(holders[index]);
-            GD.Print($"Sts2TasMod treasure relic {RelicId(holders[index])}");
-            return;
-        }
-        room.ProceedButton?.ForceClick();
-        GD.Print("Sts2TasMod treasure proceed");
     }
 
     /// Relic holders exist (enabled, visible) before the chest opens but have no model yet; reading it threw
