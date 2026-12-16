@@ -63,3 +63,22 @@ Assert ($script:sleeps -eq 4) "sleeps between polls only"
 $script:sleeps = 0
 Assert (Wait-RunBoundary (Statuses @([pscustomobject]@{ runs = 0; ui = "menu"; phase = "menu" })) 4 { $script:sleeps++ }) "already between runs"
 Assert ($script:sleeps -eq 0) "no wait between runs"
+
+# Round 42: windows-restart reads a real status.json (its scriptblock once resolved $status to the function's own
+# parameter and threw before the redeploy task was registered).
+$dir = Join-Path ([IO.Path]::GetTempPath()) "tas-restart-$PID"
+New-Item -ItemType Directory -Force $dir | Out-Null
+foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; note = $null },
+                    @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; note = "run still in progress after 0 min; closing anyway" })) {
+    Set-Content (Join-Path $dir "status.json") $case.json
+    $said = @(); $command = ""
+    try {
+        $said = @(& (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0)
+    } catch {
+        $command = $_.Exception.Message
+        if (-not $command.StartsWith("captured: ")) { throw }
+    }
+    Assert ($command.StartsWith("captured: ")) "restart reaches the redeploy task with status $($case.json)"
+    Assert ((@($said) -contains $case.note) -or ($null -eq $case.note -and $said.Count -eq 0)) "restart says '$($case.note)'"
+}
+Remove-Item -Recurse -Force $dir

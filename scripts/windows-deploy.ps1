@@ -14,14 +14,14 @@ function Invoke-DeployWhenClosed([scriptblock]$Build, [scriptblock]$GameRunning,
 }
 
 # Waits until the current run ends so closing the game does not abandon it (round 42: every 10-minute restart abandoned
-# the run in progress, so no run could last longer than one round). $Status returns models\status.json as an object or
+# the run in progress, so no run could last longer than one round). $ReadStatus returns models\status.json as an object or
 # $null (no agent: nothing to lose). The run has ended when its counter moved, or the agent is on the menu or game over.
 # Returns whether a run boundary was reached within $Polls polls.
-function Wait-RunBoundary([scriptblock]$Status, [int]$Polls, [scriptblock]$Sleep) {
-    $start = & $Status
+function Wait-RunBoundary([scriptblock]$ReadStatus, [int]$Polls, [scriptblock]$Sleep) {
+    $start = & $ReadStatus
     if ($null -eq $start) { return $true }
     for ($i = 0; $i -le $Polls; $i++) {
-        $now = if ($i -eq 0) { $start } else { & $Status }
+        $now = if ($i -eq 0) { $start } else { & $ReadStatus }
         if ($null -eq $now -or $now.runs -ne $start.runs -or $now.ui -eq "menu" -or $now.phase -in "menu", "terminal") {
             return $true
         }

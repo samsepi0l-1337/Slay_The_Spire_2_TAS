@@ -9,8 +9,8 @@ $play = Join-Path $PSScriptRoot "windows-play.ps1"
 $dir = if ([IO.Path]::IsPathRooted($ModelDir)) { $ModelDir } else { Join-Path $Repo $ModelDir }
 $log = Join-Path $dir "redeploy.log"
 . (Join-Path $PSScriptRoot "windows-deploy.ps1")
-$status = Join-Path $dir "status.json"
-$ended = Wait-RunBoundary { if (Test-Path $status) { Get-Content $status -Raw | ConvertFrom-Json } } ($WaitRunMinutes * 6) {
+$statusFile = Join-Path $dir "status.json"
+$ended = Wait-RunBoundary { if (Test-Path $statusFile) { Get-Content $statusFile -Raw | ConvertFrom-Json } } ($WaitRunMinutes * 6) {
     Start-Sleep -Seconds 10
 }
 if (-not $ended) { Write-Output "run still in progress after $WaitRunMinutes min; closing anyway" }
