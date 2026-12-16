@@ -75,15 +75,16 @@ Assert (Wait-RunBoundary (Statuses @([pscustomobject]@{ runs = 0; ui = "menu"; p
 Assert ($script:sleeps -eq 0) "no wait between runs"
 
 # Round 42 / PR #26: windows-restart arms the redeploy task, then waits for the run to end, then closes the game; it
-# reads a real status.json (its scriptblock once resolved $status to the function's own parameter).
+# reads a real status.json (its scriptblock once resolved $status to the function's own parameter). The mocks record
+# into $global: because $script: inside them is windows-restart's scope when it calls them.
 function New-ScheduledTaskAction { "action" }
 function New-ScheduledTaskSettingsSet { "settings" }
 function New-ScheduledTaskPrincipal { "principal" }
-function Register-ScheduledTask { $script:calls += "register" }
-function Start-ScheduledTask { $script:calls += "start" }
+function Register-ScheduledTask { $global:restartCalls += "register" }
+function Start-ScheduledTask { $global:restartCalls += "start" }
 function Get-ScheduledTask { [pscustomobject]@{ State = "Running" } }
 function Start-Sleep { }
-function Get-Process { if ($args -contains "explorer") { [pscustomobject]@{ UserName = "PC\\player" } } else { $script:calls += "close" } }
+function Get-Process { if ($args -contains "explorer") { [pscustomobject]@{ UserName = "PC\\player" } } else { $global:restartCalls += "close" } }
 $dir = Join-Path ([IO.Path]::GetTempPath()) "tas-restart-$PID"
 New-Item -ItemType Directory -Force $dir | Out-Null
 $late = "run still in progress after 0 min; closing anyway"
@@ -91,11 +92,12 @@ foreach ($case in @(@{ json = '{"runs":1,"ui":"menu","phase":"menu"}'; said = @(
                     @{ json = '{"runs":1,"ui":null,"phase":"combat"}'; said = @("start", $late, "close") },
                     @{ json = ''; said = @("start", $late, "close") })) {
     Set-Content (Join-Path $dir "status.json") $case.json
-    $script:calls = @()
+    $global:restartCalls = @()
     & (Join-Path $PSScriptRoot "..\windows-restart.ps1") -ModelDir $dir -WaitRunMinutes 0 | ForEach-Object {
-        if ($_ -eq $late) { $script:calls += $_ }
+        if ($_ -eq $late) { $global:restartCalls += $_ }
     }
-    $seen = @($script:calls | Where-Object { $_ -ne "register" })
-    Assert (($seen -join "|") -eq ($case.said -join "|")) "[$($seen -join "|")] restart with status '$($case.json)': $($case.said -join ' -> ')"
+    $seen = @($global:restartCalls | Where-Object { $_ -ne "register" })
+    Assert (($seen -join "|") -eq ($case.said -join "|")) "restart with status '$($case.json)': $($case.said -join ' -> ')"
 }
 Remove-Item -Recurse -Force $dir
+Remove-Variable -Scope Global restartCalls
