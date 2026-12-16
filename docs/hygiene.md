@@ -27,7 +27,7 @@ in the ledger. Wire tests end at command serialization. Godot applies commands i
 | rest enabled choices, leave after proceed, shop purchases, removal, full potion slots, leave | live, action_obs_tokens, +RestExposesEnabledSlotsOrLeave, +ShopRequiresStockGoldAndSpaceForPotions |
 | chest, pending holders, relics then leave | TreasurePlanTests, live relic unverified |
 | Neow bundle, relic + skip, Crystal Sphere cells + confirm | bundle live, +selection_slots_preserve, live relic and sphere unverified |
-| Windows play, agent, launcher, deploy retry, restart, watch, manual launch, signing and log inspection | windows-launcher.tests.ps1, windows-deploy.tests.ps1 (+relaunch counts, restart arguments), live desktop procedure in README |
+| Windows play, agent, launcher, deploy retry, restart, watch, manual launch, signing and log inspection | windows-launcher.tests.ps1, windows-deploy.tests.ps1 (+relaunch counts, restart arguments, run-boundary wait), live desktop procedure in README |
 
 No HTTP routes. Full test discovery uses cargo test -- --list, dotnet test bridge/Sts2TasMod.Tests --list-tests
 and scripts/tests/*.tests.ps1. The playbook defines manual integration cases for the game-only interactions.

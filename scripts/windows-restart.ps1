@@ -1,12 +1,19 @@
 # End of a live round: close the game so the STS2TasRedeploy task (windows-play.ps1 -ManualLaunch) rebuilds and deploys
-# the mod, then asks the desktop launcher (windows-launcher.ps1) to start the game again.
-param([string]$Characters = "all", [string]$ModelDir = "models")
+# the mod, then asks the desktop launcher (windows-launcher.ps1) to start the game again. A run in progress is played to
+# its end first (at most -WaitRunMinutes), because the next launch abandons the saved run.
+param([string]$Characters = "all", [string]$ModelDir = "models", [int]$WaitRunMinutes = 30)
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 # Registered on every call so the task always matches this round's characters and model directory.
 $play = Join-Path $PSScriptRoot "windows-play.ps1"
 $dir = if ([IO.Path]::IsPathRooted($ModelDir)) { $ModelDir } else { Join-Path $Repo $ModelDir }
 $log = Join-Path $dir "redeploy.log"
+. (Join-Path $PSScriptRoot "windows-deploy.ps1")
+$status = Join-Path $dir "status.json"
+$ended = Wait-RunBoundary { if (Test-Path $status) { Get-Content $status -Raw | ConvertFrom-Json } } ($WaitRunMinutes * 6) {
+    Start-Sleep -Seconds 10
+}
+if (-not $ended) { Write-Output "run still in progress after $WaitRunMinutes min; closing anyway" }
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $Repo `
     -Argument "-NoProfile -ExecutionPolicy Bypass -Command `"& '$play' -Characters '$Characters' -ModelDir '$ModelDir' -ManualLaunch *> '$log'`""
 $user = (Get-Process explorer -IncludeUserName | Select-Object -First 1).UserName

@@ -46,3 +46,20 @@ foreach ($characters in "all", "SILENT", "DEFECT,SILENT", "IRONCLAD,DEFECT,REGEN
         Assert ($command.Contains("-Characters '$characters' -ModelDir '$dir' -ManualLaunch")) "preserve $characters and $dir"
     }
 }
+
+# Round 42: restart waits for the run in progress to end instead of abandoning it.
+function Statuses([object[]]$List) { $script:seq = $List; $script:at = 0; { $script:seq[[Math]::Min($script:at++, $script:seq.Count - 1)] } }
+$combat = [pscustomobject]@{ runs = 3; ui = $null; phase = "combat" }
+$script:sleeps = 0
+Assert (Wait-RunBoundary { $null } 5 { $script:sleeps++ }) "no agent status: nothing to wait for"
+Assert (Wait-RunBoundary (Statuses @($combat, $combat, [pscustomobject]@{ runs = 4; ui = $null; phase = "combat" })) 5 { $script:sleeps++ }) "run counter moved"
+foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = $null; phase = "menu" }, @{ ui = $null; phase = "terminal" })) {
+    $at = [pscustomobject]@{ runs = 3; ui = $end.ui; phase = $end.phase }
+    Assert (Wait-RunBoundary (Statuses @($combat, $at)) 5 { }) "boundary at ui=$($end.ui) phase=$($end.phase)"
+}
+$script:sleeps = 0
+Assert (-not (Wait-RunBoundary (Statuses @($combat)) 4 { $script:sleeps++ })) "gives up after the poll limit"
+Assert ($script:sleeps -eq 4) "sleeps between polls only"
+$script:sleeps = 0
+Assert (Wait-RunBoundary (Statuses @([pscustomobject]@{ runs = 0; ui = "menu"; phase = "menu" })) 4 { $script:sleeps++ }) "already between runs"
+Assert ($script:sleeps -eq 0) "no wait between runs"
