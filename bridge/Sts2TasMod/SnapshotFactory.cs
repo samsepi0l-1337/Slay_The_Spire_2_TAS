@@ -106,9 +106,12 @@ public static class SnapshotFactory
     private static List<Dictionary<string, object?>> LegalActions(Player player, CardPile hand, List<Dictionary<string, object?>> enemies, bool playPhase)
     {
         var actions = new List<Dictionary<string, object?>>();
-        if (!CombatGate.Offers(playPhase, HandSelect.Active(), RunManager.Instance?.ActionQueueSet is { IsEmpty: false }))
+        switch (CombatGate.For(playPhase, HandSelect.Active(), RunManager.Instance?.ActionQueueSet is { IsEmpty: false }))
         {
-            return actions;
+            case CombatGate.Offer.Nothing:
+                return actions;
+            case CombatGate.Offer.HandSelect:
+                return CombatGate.HandSelectSlots(hand.Cards.Count).Select(slot => Decisions.Act("play_card", ("hand_slot", slot))).ToList();
         }
         for (var slot = 0; slot < hand.Cards.Count; slot++)
         {
