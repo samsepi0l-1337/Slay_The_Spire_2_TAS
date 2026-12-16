@@ -28,7 +28,7 @@ public static class RunFlow
                 return SelectionFrame("card_reward", act, floor, architect);
             }
             var map = MapChoices();
-            if (map.Count > 0 || MapIsOpen())
+            if (map.Count > 0 || (MapIsOpen() && !MapStranded()))
             {
                 var actions = map.Select((_, i) => Decisions.Act("choose_map_node", ("node_slot", i))).ToList();
                 return Frame("map", act, floor, architect, "map", actions, "map_choices", map);
@@ -65,6 +65,11 @@ public static class RunFlow
         {
             OverlayClicks.ClaimRewards(slot);
             return;
+        }
+        if (MapStranded())
+        {
+            NMapScreen.Instance!.Close();
+            GD.Print("Sts2TasMod map closed: travel disabled over a room with choices");
         }
         if (MapIsOpen())
         {
@@ -255,10 +260,17 @@ public static class RunFlow
 
     /// A second TravelToMapCoord while the first room loads builds two combats and kills the turn loop
     /// ("X must be added to a CombatState"), so travel only when the map allows it and not right after a click.
+    private static bool MapStranded()
+    {
+        var screen = NMapScreen.Instance;
+        return screen is not null && StrandedMap.Is(MapIsOpen(), screen.IsTraveling, screen.IsTravelEnabled,
+            System.Environment.TickCount64 - _lastTravelMs, RoomChoices.Capture() is not null);
+    }
+
     private static bool TravelLocked()
     {
         var enabled = NMapScreen.Instance?.GetType().GetProperty("IsTravelEnabled")?.GetValue(NMapScreen.Instance) as bool?;
-        return enabled == false || System.Environment.TickCount64 - _lastTravelMs < 5000;
+        return enabled == false || System.Environment.TickCount64 - _lastTravelMs < StrandedMap.TravelGuardMs;
     }
 
     private static List<MapPoint> TravelablePoints()
