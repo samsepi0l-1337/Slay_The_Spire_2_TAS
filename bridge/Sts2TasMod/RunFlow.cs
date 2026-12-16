@@ -30,7 +30,7 @@ public static class RunFlow
             var map = MapChoices();
             if (map.Count > 0 || MapIsOpen())
             {
-                var actions = map.Select((_, i) => SnapshotFactory.Act("choose_map_node", ("node_slot", i))).ToList();
+                var actions = map.Select((_, i) => Decisions.Act("choose_map_node", ("node_slot", i))).ToList();
                 return Frame("map", act, floor, architect, "map", actions, "map_choices", map);
             }
             if (RoomChoices.Capture() is RoomChoices.World world)
@@ -43,7 +43,7 @@ public static class RunFlow
             {
                 return Frame("event", act, floor, architect, "event", eventActions, "event_choices", eventActions);
             }
-            var menu = architect ? [] : MenuActions();
+            List<Dictionary<string, object?>> menu = architect ? [] : [Decisions.Act("choose_event_option", ("choice_slot", 0))];
             return Frame(architect ? "terminal" : "event", act, floor, architect, DetectUi(), menu, "event_choices", menu);
         }
         catch (Exception ex)
@@ -181,7 +181,7 @@ public static class RunFlow
     internal static Dictionary<string, object?> SelectionFrame(string phase, int act, int floor, bool architect)
     {
         var choices = SelectChoices.Capture(OverlayClicks.AwaitingConfirm);
-        var actions = choices.Select((_, i) => SnapshotFactory.Act("choose_reward", ("choice_slot", i))).ToList();
+        var actions = choices.Select((_, i) => Decisions.Act("choose_reward", ("choice_slot", i))).ToList();
         return Frame(phase, act, floor, architect, "rewards", actions, "reward_choices", choices);
     }
 
@@ -232,18 +232,6 @@ public static class RunFlow
             ["row"] = point.coord.row,
             ["col"] = point.coord.col
         }).ToList();
-    }
-
-    private static List<Dictionary<string, object?>> MenuActions()
-    {
-        return
-        [
-            new Dictionary<string, object?>
-            {
-                ["action_type"] = "choose_event_option",
-                ["args"] = new Dictionary<string, int> { ["choice_slot"] = 0 }
-            }
-        ];
     }
 
     private static void ChooseMap(int slot)

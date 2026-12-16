@@ -160,21 +160,22 @@ impl Snapshot {
     }
 
     fn validate_action(&self, action: &Action) -> Result<()> {
-        let Some(key) = slot_key(&action.action_type) else {
-            return Ok(());
-        };
-        if key.is_empty() {
-            bail!("unknown action_type {}", action.action_type);
-        }
-        let Some(slot) = action.arg(key) else {
-            bail!("{} missing {key}", action.action_type)
-        };
-        let limit = self.slot_limit(&action.action_type);
-        if slot < 0 || slot as usize >= limit {
-            bail!("{} {key}={slot} out of range {limit}", action.action_type);
+        if let Some(key) = slot_key(&action.action_type) {
+            if key.is_empty() {
+                bail!("unknown action_type {}", action.action_type);
+            }
+            let Some(slot) = action.arg(key) else {
+                bail!("{} missing {key}", action.action_type)
+            };
+            let limit = self.slot_limit(&action.action_type);
+            if usize::try_from(slot).ok().is_none_or(|i| i >= limit) {
+                bail!("{} {key}={slot} out of range {limit}", action.action_type);
+            }
         }
         if let Some(target) = action.arg("target_slot")
-            && (target < 0 || target as usize >= self.enemies.len())
+            && usize::try_from(target)
+                .ok()
+                .is_none_or(|i| i >= self.enemies.len())
         {
             bail!("{} target_slot={target} out of range", action.action_type);
         }
@@ -184,26 +185,27 @@ impl Snapshot {
     fn slot_limit(&self, action_type: &str) -> usize {
         match action_type {
             "play_card" => self.hand.len(),
-            "choose_map_node" => self.map_choices.len(),
-            "choose_reward" => self.reward_choices.len(),
-            "choose_event_option" => self.event_choices.len(),
-            "choose_rest_option" => self.rest_choices.len(),
-            "shop_buy" => self.shop_choices.len(),
-            _ => self.potions.len(),
+            "use_potion" | "discard_potion" => self.potions.len(),
+            _ => self.choices(action_type).len(),
         }
     }
 
-    /// The option an action addresses, for entity embeddings.
-    pub fn choice_for(&self, action: &Action) -> Option<&Choice> {
-        let list = match action.action_type.as_str() {
+    fn choices(&self, kind: &str) -> &[Choice] {
+        match kind {
             "choose_map_node" => &self.map_choices,
             "choose_reward" => &self.reward_choices,
             "choose_event_option" => &self.event_choices,
             "choose_rest_option" => &self.rest_choices,
             "shop_buy" => &self.shop_choices,
-            _ => return None,
-        };
-        list.get(action.arg(slot_key(&action.action_type)?)? as usize)
+            _ => &[],
+        }
+    }
+
+    /// The option an action addresses, for entity embeddings.
+    pub fn choice_for(&self, action: &Action) -> Option<&Choice> {
+        let slot = action.arg(slot_key(&action.action_type)?)?;
+        self.choices(&action.action_type)
+            .get(usize::try_from(slot).ok()?)
     }
 
     pub fn extra_str(&self, key: &str) -> Option<&str> {
@@ -232,6 +234,7 @@ impl Snapshot {
 #[derive(Debug, Deserialize)]
 struct Frame {
     sequence: i64,
+    // Validate even unknown payload fields before consuming the sequence number.
     payload: Value,
 }
 

@@ -7,6 +7,11 @@ on:
       - ".github/workflows/windows-exe.yml"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "AGENTS.md"
+      - "README.md"
+      - "docs/**"
+      - "examples/**"
+      - "vendor/torch-sys/**"
       - "src/**"
       - "tests/**"
       - "data/fixtures/**"
@@ -17,9 +22,16 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
-  windows:
+  lint:
     runs-on: windows-latest
     steps:
+      - &load
+        name: Record runner uptime and CPU load
+        run: |
+          $uptime = (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+          $load = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
+          Write-Output "Runner uptime=$uptime CPU=$load%"
+
       - name: Check out repository
         uses: actions/checkout@v5
 
@@ -31,16 +43,65 @@ jobs:
       - name: Format and lint
         run: |
           cargo fmt --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo clippy --all-targets -- -D warnings
+
+  release:
+    runs-on: windows-latest
+    steps:
+      - *load
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
 
       - name: Test (unit + e2e over TCP)
         run: cargo test --release
 
+      - name: Offline encoder split
+        run: cargo test --release --example compare_encoders
+
       - name: Smoke fixture contract
         run: cargo run --release -- smoke --fixture data/fixtures/telemetry-combat.json
 
+  coverage:
+    runs-on: windows-latest
+    steps:
+      - *load
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Cover every Rust line and function
+        run: |
+          cargo llvm-cov --summary-only --fail-under-lines 100 --fail-under-functions 100
+          if ($LASTEXITCODE) { throw "Run cargo llvm-cov --text and add tests for the missed lines and functions." }
+
+  bridge:
+    runs-on: windows-latest
+    steps:
+      - *load
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Install Markdown parser
+        run: python -m pip install markdown-it-py==4.0.0
+      - name: Test repository checks
+        run: python scripts/tests/check_repo.py
+      - name: Check source length and documentation
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+            python scripts/check_repo.py --base HEAD^1
+          } else {
+            python scripts/check_repo.py
+          }
+
       - name: Build bridge fixture server
         run: dotnet build bridge/Sts2TelemetryBridge/Sts2TelemetryBridge.csproj -c Release
+
+      - name: Exercise fixture CLI and TCP server
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: python scripts/tests/fixture.py
 
       - name: Bridge unit tests (Godot-free logic)
         run: dotnet test bridge/Sts2TasMod.Tests -c Release
@@ -52,3 +113,16 @@ jobs:
       - name: Deploy script tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/windows-deploy.tests.ps1
+
+  windows:
+    needs: [lint, release, coverage, bridge]
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - name: Require all Windows checks
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          if ($env:RESULTS -ne "success,success,success,success") {
+            throw "Resolve the failing or incomplete Windows job before merging."
+          }

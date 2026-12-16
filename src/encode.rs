@@ -54,7 +54,7 @@ pub fn token(kind: &str, id: &str) -> i64 {
     for byte in kind
         .bytes()
         .chain(std::iter::once(b':'))
-        .chain(id.to_ascii_uppercase().bytes())
+        .chain(id.bytes().map(|b| b.to_ascii_uppercase()))
     {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
@@ -63,10 +63,11 @@ pub fn token(kind: &str, id: &str) -> i64 {
 }
 
 fn card_token(card: &Entity) -> i64 {
-    token(
-        "card",
-        &format!("{}{}", card.id, if card.upgraded { "+" } else { "" }),
-    )
+    if card.upgraded {
+        token("card", &format!("{}+", card.id))
+    } else {
+        token("card", &card.id)
+    }
 }
 
 fn power_tokens(owner: &str, powers: &[Power]) -> impl Iterator<Item = i64> {
@@ -79,9 +80,11 @@ fn power_tokens(owner: &str, powers: &[Power]) -> impl Iterator<Item = i64> {
     })
 }
 
-fn bag(tokens: impl Iterator<Item = i64>) -> Vec<i64> {
-    let mut out: Vec<i64> = tokens.take(BAG_LEN).collect();
-    out.resize(BAG_LEN, 0);
+fn bag(tokens: impl Iterator<Item = i64>) -> [i64; BAG_LEN] {
+    let mut out = [0; BAG_LEN];
+    for (slot, token) in out.iter_mut().zip(tokens) {
+        *slot = token;
+    }
     out
 }
 
@@ -160,7 +163,7 @@ pub fn state_obs(s: &Snapshot) -> StateObs {
     ];
     StateObs {
         numeric,
-        bags: bags.concat(),
+        bags: bags.as_flattened().to_vec(),
     }
 }
 

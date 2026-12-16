@@ -32,7 +32,7 @@ impl Default for NetConfig {
     }
 }
 
-fn mlp(p: nn::Path, input: i64, hidden: i64, output: i64, depth: usize) -> nn::Sequential {
+pub fn mlp(p: nn::Path, input: i64, hidden: i64, output: i64, depth: usize) -> nn::Sequential {
     let mut seq = nn::seq();
     let mut width = input;
     for layer in 0..depth {
@@ -47,6 +47,36 @@ fn mlp(p: nn::Path, input: i64, hidden: i64, output: i64, depth: usize) -> nn::S
         width = hidden;
     }
     seq.add(nn::linear(&p / "out", width, output, Default::default()))
+}
+
+/// Pack observations in batch order for either encoder.
+pub fn state_tensors(states: &[&StateObs], device: Device) -> (Tensor, Tensor) {
+    let numeric: Vec<f32> = states
+        .iter()
+        .flat_map(|s| s.numeric.iter().copied())
+        .collect();
+    let bags: Vec<i64> = states.iter().flat_map(|s| s.bags.iter().copied()).collect();
+    let b = states.len() as i64;
+    (
+        Tensor::from_slice(&numeric)
+            .view([b, STATE_DIM as i64])
+            .to_device(device),
+        Tensor::from_slice(&bags)
+            .view([b, BAGS as i64, BAG_LEN as i64])
+            .to_device(device),
+    )
+}
+
+/// Mean embedding of each non-padding bag, flattened across bags.
+pub fn pool_bags(embedding: &nn::Embedding, bags: &Tensor) -> Tensor {
+    let mask = bags.ne(0).unsqueeze(-1).to_kind(Kind::Float);
+    let summed =
+        (embedding.forward(bags) * &mask).sum_dim_intlist([2i64].as_slice(), false, Kind::Float);
+    let pooled = summed
+        / mask
+            .sum_dim_intlist([2i64].as_slice(), false, Kind::Float)
+            .clamp_min(1.0);
+    pooled.flatten(1, 2)
 }
 
 #[derive(Debug)]
@@ -67,20 +97,9 @@ impl Encoder {
 
     /// numeric [B, STATE_DIM], bags [B, BAGS, BAG_LEN] -> z [B, latent]
     pub fn forward(&self, numeric: &Tensor, bags: &Tensor) -> Tensor {
-        let mask = bags.ne(0).unsqueeze(-1).to_kind(Kind::Float);
-        let summed = (self.embedding.forward(bags) * &mask).sum_dim_intlist(
-            [2i64].as_slice(),
-            false,
-            Kind::Float,
-        );
-        let pooled = summed
-            / mask
-                .sum_dim_intlist([2i64].as_slice(), false, Kind::Float)
-                .clamp_min(1.0);
-        self.mlp.forward(&Tensor::cat(
-            &[numeric.shallow_clone(), pooled.flatten(1, 2)],
-            1,
-        ))
+        let pooled = pool_bags(&self.embedding, bags);
+        self.mlp
+            .forward(&Tensor::cat(&[numeric.shallow_clone(), pooled], 1))
     }
 }
 
@@ -148,20 +167,7 @@ impl Agent {
     }
 
     pub fn state_tensors(&self, states: &[&StateObs]) -> (Tensor, Tensor) {
-        let numeric: Vec<f32> = states
-            .iter()
-            .flat_map(|s| s.numeric.iter().copied())
-            .collect();
-        let bags: Vec<i64> = states.iter().flat_map(|s| s.bags.iter().copied()).collect();
-        let b = states.len() as i64;
-        (
-            Tensor::from_slice(&numeric)
-                .view([b, STATE_DIM as i64])
-                .to_device(self.device()),
-            Tensor::from_slice(&bags)
-                .view([b, BAGS as i64, BAG_LEN as i64])
-                .to_device(self.device()),
-        )
+        state_tensors(states, self.device())
     }
 
     pub fn encode(&self, states: &[&StateObs]) -> Tensor {

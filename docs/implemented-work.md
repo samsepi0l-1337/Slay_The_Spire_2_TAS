@@ -14,8 +14,8 @@
 - [x] Property tests (`tests/properties.rs`, proptest): sampler, GAE terminal cut, curriculum rotation (locked
   requests kept), reward tracker (loading-transparent, one terminal outcome per run), snapshot slot validation and
   encoder shapes, frame ordering, token range, batched vs per-state logits. Found and fixed: a zero draw picked a
-  zero-probability option. Bridge (C#) fixes need the game's Godot types and are not property-tested.
-- [x] Coverage: 100% lines and functions (`cargo llvm-cov`), clippy `-D warnings` clean.
+  zero-probability option. Godot-free decision tests cover potion locks, rest, shop, rewards and treasure.
+- [x] Rust crate coverage reaches 100% lines and functions on macOS and Windows. See the [replay and checks](hygiene.md).
 
 ## Done (bridge, compiled on Windows against v0.111.1)
 

@@ -9,7 +9,7 @@ pub const FIXTURE: &str = concat!(
 );
 
 pub fn combat_json() -> Value {
-    serde_json::from_str(&std::fs::read_to_string(FIXTURE).unwrap()).unwrap()
+    serde_json::from_str(include_str!("../../data/fixtures/telemetry-combat.json")).unwrap()
 }
 
 pub fn combat() -> Snapshot {
