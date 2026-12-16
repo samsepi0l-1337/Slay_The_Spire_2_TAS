@@ -60,6 +60,11 @@ foreach ($end in @(@{ ui = "menu"; phase = "event" }, @{ ui = $null; phase = "me
 $script:sleeps = 0
 Assert (-not (Wait-RunBoundary (Statuses @($combat)) 4 { $script:sleeps++ })) "gives up after the poll limit"
 Assert ($script:sleeps -eq 4) "sleeps between polls only"
+# PR #26 review: a half-written status.json throws; keep polling instead of failing the restart.
+$script:reads = 0
+$torn = { $script:reads++; if ($script:reads -le 2) { throw "Invalid JSON primitive" }; if ($script:reads -eq 3) { $combat } else { [pscustomobject]@{ runs = 4; ui = $null; phase = "combat" } } }
+Assert (Wait-RunBoundary $torn 5 { }) "unreadable status polls again, then sees the run end"
+Assert (-not (Wait-RunBoundary { throw "Invalid JSON primitive" } 3 { })) "status never readable: gives up after the poll limit"
 $script:sleeps = 0
 Assert (Wait-RunBoundary (Statuses @([pscustomobject]@{ runs = 0; ui = "menu"; phase = "menu" })) 4 { $script:sleeps++ }) "already between runs"
 Assert ($script:sleeps -eq 0) "no wait between runs"

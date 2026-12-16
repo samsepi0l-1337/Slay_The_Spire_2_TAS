@@ -14,16 +14,19 @@ function Invoke-DeployWhenClosed([scriptblock]$Build, [scriptblock]$GameRunning,
 }
 
 # Waits until the current run ends so closing the game does not abandon it (round 42: every 10-minute restart abandoned
-# the run in progress, so no run could last longer than one round). $ReadStatus returns models\status.json as an object or
-# $null (no agent: nothing to lose). The run has ended when its counter moved, or the agent is on the menu or game over.
+# the run in progress, so no run could last longer than one round). $ReadStatus returns models\status.json as an object
+# or $null (no agent: nothing to lose); it may throw on a half-written file (live.rs rewrites it in place), which counts
+# as one more poll. The run has ended when its counter moved, or the agent is on the menu or game over.
 # Returns whether a run boundary was reached within $Polls polls.
 function Wait-RunBoundary([scriptblock]$ReadStatus, [int]$Polls, [scriptblock]$Sleep) {
-    $start = & $ReadStatus
-    if ($null -eq $start) { return $true }
+    $start = $null
     for ($i = 0; $i -le $Polls; $i++) {
-        $now = if ($i -eq 0) { $start } else { & $ReadStatus }
-        if ($null -eq $now -or $now.runs -ne $start.runs -or $now.ui -eq "menu" -or $now.phase -in "menu", "terminal") {
-            return $true
+        $read = $true
+        try { $now = & $ReadStatus } catch { $read = $false }
+        if ($read) {
+            if ($null -eq $now) { return $true }
+            if ($null -eq $start) { $start = $now }
+            if ($now.runs -ne $start.runs -or $now.ui -eq "menu" -or $now.phase -in "menu", "terminal") { return $true }
         }
         if ($i -lt $Polls) { & $Sleep }
     }
