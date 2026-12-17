@@ -106,7 +106,7 @@ public static class ScreenAdvance
             GD.Print("Sts2TasMod rest proceed leftover");
             return true;
         }
-        if (_restBusy)
+        if (RestGate.Waiting(_restBusy, AnyRestButtonEnabled(rest)))
         {
             GD.Print("Sts2TasMod rest waiting");
             return true;
@@ -133,6 +133,9 @@ public static class ScreenAdvance
     {
         return index >= 0 && index < rest.Options.Count && rest.Options[index].IsEnabled;
     }
+
+    private static bool AnyRestButtonEnabled(NRestSiteRoom rest) =>
+        Nodes.FindAll(rest, "NRestSiteButton").Any(node => Nodes.IsShown(node) && Nodes.Enabled(node));
 
     private static bool ClickRestButton(NRestSiteRoom rest, int index)
     {
