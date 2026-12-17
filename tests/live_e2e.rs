@@ -128,12 +128,8 @@ fn restarted_agent_continues_the_rotation_after_the_last_logged_run() {
     run(script().into_iter(), &mut out, &cfg).unwrap();
     let first = sent(&out)
         .into_iter()
-        .find(|l| l.get("character").is_some())
-        .unwrap();
-    assert_eq!(
-        first["character"], "DEFECT",
-        "IRONCLAD and SILENT ran last session"
-    );
+        .find_map(|l| l.get("character").cloned());
+    assert_eq!(first.unwrap(), "DEFECT", "IRONCLAD, SILENT ran before");
 }
 
 #[test]
