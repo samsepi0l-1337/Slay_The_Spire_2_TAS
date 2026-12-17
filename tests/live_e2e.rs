@@ -119,6 +119,24 @@ fn live_loop_rotates_characters_updates_and_stops_after_all_clear() {
 }
 
 #[test]
+fn restarted_agent_continues_the_rotation_after_the_last_logged_run() {
+    // Rounds 74-79: every round restarts the agent; starting from IRONCLAD each time, REGENT and NECROBINDER never ran.
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(dir.path(), &["IRONCLAD", "SILENT", "DEFECT"]);
+    run(script().into_iter(), &mut Vec::new(), &cfg).unwrap();
+    let mut out = Vec::new();
+    run(script().into_iter(), &mut out, &cfg).unwrap();
+    let first = sent(&out)
+        .into_iter()
+        .find(|l| l.get("character").is_some())
+        .unwrap();
+    assert_eq!(
+        first["character"], "DEFECT",
+        "IRONCLAD and SILENT ran last session"
+    );
+}
+
+#[test]
 fn single_model_stops_on_clear_max_steps_and_observe_only() {
     let dir = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
