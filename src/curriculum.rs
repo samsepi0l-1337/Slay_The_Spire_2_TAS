@@ -99,6 +99,15 @@ impl Curriculum {
         true
     }
 
+    /// Continues the rotation after the character of the newest logged run. Every live round restarts the agent; from
+    /// index 0 each time, three runs per round only ever reached IRONCLAD, SILENT and DEFECT (rounds 74-79: no REGENT
+    /// or NECROBINDER run). An unknown character leaves the rotation as it is.
+    pub fn resume_after(&mut self, last: &str) {
+        if let Some(position) = self.characters.iter().position(|c| c == last) {
+            self.index = (position + 1) % self.characters.len();
+        }
+    }
+
     pub fn all_cleared(&self) -> bool {
         self.stats.values().all(|s| s.clears > 0)
     }

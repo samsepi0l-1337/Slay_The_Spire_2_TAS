@@ -83,6 +83,9 @@ pub fn run(
 ) -> Result<Summary> {
     let mut curriculum =
         (!cfg.characters.is_empty()).then(|| Curriculum::new(cfg.characters.clone()));
+    if let (Some(c), Some(last)) = (curriculum.as_mut(), last_run_character(&cfg.model_dir)) {
+        c.resume_after(&last);
+    }
     let mut learner = load(&model_dir(&cfg.model_dir, curriculum.as_ref()), cfg)?;
     announce(out, curriculum.as_ref(), cfg.execute)?;
     let mut rng = StdRng::seed_from_u64(cfg.seed);
@@ -252,6 +255,14 @@ fn announce(out: &mut dyn Write, curriculum: Option<&Curriculum>, execute: bool)
         out.flush()?;
     }
     Ok(())
+}
+
+/// Character of the newest line in runs.jsonl (written by `log_run`), if any.
+fn last_run_character(base: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(base.join("runs.jsonl")).ok()?;
+    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    value["character"].as_str().map(str::to_string)
 }
 
 fn log_run(
