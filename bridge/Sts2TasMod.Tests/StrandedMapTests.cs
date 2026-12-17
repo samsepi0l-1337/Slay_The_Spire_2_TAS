@@ -20,4 +20,15 @@ public class StrandedMapTests
     {
         Assert.False(StrandedMap.Is(mapOpen, traveling, travelEnabled, sinceTravelMs, roomHasChoices));
     }
+
+    [Theory]
+    [InlineData(false, 0, true)]       // our click just happened
+    [InlineData(false, 4_999, true)]   // inside the 5 s guard even if travel already finished
+    [InlineData(true, 9_000, true)]    // next room still entering (rounds 47/58/67: stale leave_room arrived here)
+    [InlineData(true, 15_000, false)]  // IsTraveling never cleared: stop holding
+    [InlineData(false, 5_000, false)]  // travel finished, guard over
+    public void RoomCommandsWaitWhileTravelSettles(bool traveling, long sinceTravelMs, bool settling)
+    {
+        Assert.Equal(settling, StrandedMap.TravelSettling(traveling, sinceTravelMs));
+    }
 }

@@ -12,4 +12,14 @@ internal static class StrandedMap
 
     internal static bool Is(bool mapOpen, bool traveling, bool travelEnabled, long sinceTravelMs, bool roomHasChoices) =>
         mapOpen && !traveling && !travelEnabled && sinceTravelMs >= TravelGuardMs && roomHasChoices;
+
+    /// Longest time after our own travel click that IsTraveling alone keeps commands on hold, in case it is never cleared.
+    internal const long TravelHoldMs = 15000;
+
+    /// Rounds 47, 58, 67: a leave_room built from the room we just left arrived while the next room loaded and clicked
+    /// that room's proceed again, opening the map (shop: "You can only trigger the merchant transition in a merchant
+    /// room", then a map flagged open through the next fight). Until the travel settles (RunManager clears IsTraveling
+    /// after EnterRoom; at least the 5 s guard, at most 15 s) room commands are dropped and frames offer nothing.
+    internal static bool TravelSettling(bool traveling, long sinceTravelMs) =>
+        sinceTravelMs < TravelGuardMs || (traveling && sinceTravelMs < TravelHoldMs);
 }

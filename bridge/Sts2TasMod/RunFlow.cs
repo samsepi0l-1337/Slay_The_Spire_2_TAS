@@ -19,7 +19,7 @@ public static class RunFlow
             var act = (run?.CurrentActIndex ?? 0) + 1;
             var floor = run?.ActFloor ?? 0;
             var architect = IsArchitect(run);
-            if (IsLoading())
+            if (IsLoading() || TravelSettling())
             {
                 return Frame("menu", act, floor, architect, "loading", [], loading: true);
             }
@@ -56,6 +56,11 @@ public static class RunFlow
     public static void Apply(string actionType, int? slot)
     {
         GD.Print($"Sts2TasMod apply {actionType} slot={slot} ui={DetectUi()}");
+        if (TravelSettling())
+        {
+            GD.Print($"Sts2TasMod {actionType} ignored: travel settling");
+            return;
+        }
         if (MenuNav.OnMenuScreens())
         {
             MenuNav.ClickMenu();
@@ -260,6 +265,9 @@ public static class RunFlow
 
     /// A second TravelToMapCoord while the first room loads builds two combats and kills the turn loop
     /// ("X must be added to a CombatState"), so travel only when the map allows it and not right after a click.
+    private static bool TravelSettling() =>
+        StrandedMap.TravelSettling(NMapScreen.Instance?.IsTraveling ?? false, System.Environment.TickCount64 - _lastTravelMs);
+
     private static bool MapStranded()
     {
         var screen = NMapScreen.Instance;
