@@ -64,7 +64,9 @@ double counted.
 Commands are sent only on decision frames (not loading/menu/terminal) with a cooldown for repeated identical screens.
 After 50 identical consecutive decision frames the game is treated as stuck: commands continue, but those transitions
 are not learned (`stalled` in `status.json`).
-`--characters all` rotates IRONCLAD → SILENT → DEFECT → REGENT → NECROBINDER after every finished run (a restarted agent continues after the character of the last line in `runs.jsonl`), each with its own
-model directory. If the game plays a different character (a locked request falls back to IRONCLAD), the run is
+`--characters all` rotates IRONCLAD → SILENT → DEFECT → REGENT → NECROBINDER after every finished run, each with its own
+model directory. On restart the agent skips torn JSON and UTF-8 rows in `runs.jsonl` and resumes after the newest
+complete run's character. An unknown character keeps the initial rotation. Each new run starts on a fresh log line.
+If the game plays a different character (a locked request falls back to IRONCLAD), the run is
 learned and counted under the played character; the request stays in the rotation and is retried; `--until-clear` stops once every requested character has cleared. `models/status.json` and
 `models/runs.jsonl` record progress.

@@ -74,6 +74,31 @@ proptest! {
         }
     }
 
+    #[test]
+    fn resume_after_preserves_rotation_and_stats(
+        names in prop::collection::vec(prop::sample::select(CHARACTERS.to_vec()), 0..12),
+        start in any::<prop::sample::Index>(),
+    ) {
+        let mut rotation = Curriculum::new(names.iter().map(|name| name.to_string()).collect());
+        if !names.is_empty() {
+            rotation.index = start.index(names.len());
+            rotation.finish(7, 1, true);
+        }
+        for last in CHARACTERS.into_iter().chain(["UNKNOWN"]) {
+            let mut resumed = rotation.clone();
+            resumed.resume_after(last);
+            let expected = match names.iter().position(|&name| name == last) {
+                Some(i) if i + 1 == names.len() => 0,
+                Some(i) => i + 1,
+                None => rotation.index,
+            };
+            prop_assert_eq!(resumed.index, expected);
+            prop_assert!(names.is_empty() || resumed.index < names.len());
+            prop_assert_eq!(&resumed.characters, &rotation.characters);
+            prop_assert_eq!(&resumed.stats, &rotation.stats);
+        }
+    }
+
     /// c030d23/4aadd42: a locked request falling back to another character never leaves the rotation.
     #[test]
     fn curriculum_keeps_requests_and_a_valid_index(

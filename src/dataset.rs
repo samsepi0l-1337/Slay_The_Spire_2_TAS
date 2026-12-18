@@ -32,6 +32,10 @@ pub fn append(dir: &Path, record: &Record) -> Result<()> {
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_BYTES) {
         std::fs::rename(&path, dir.join("frames.old.jsonl"))?;
     }
+    append_json(&path, record)
+}
+
+pub(crate) fn append_json(path: &Path, record: &impl Serialize) -> Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .read(true)
