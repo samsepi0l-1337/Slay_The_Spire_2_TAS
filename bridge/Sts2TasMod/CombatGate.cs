@@ -1,12 +1,7 @@
 namespace Sts2TasMod;
 
-/// What a combat frame offers, Godot-free so it is unit-tested in bridge/Sts2TasMod.Tests.
-/// A card offered while earlier plays still resolved was re-sent on stale energy (EnergyCostTooHigh), so plays wait for
-/// the action queue to drain and for the play phase. An open in-hand selection is always answerable: it keeps the queue
-/// busy until answered (#14), and start-of-turn selections (TyrannyPower.AfterPlayerTurnStart -> CardSelectCmd.FromHand)
-/// open before CombatManager enters the play phase (round 54: REGENT sat 30 min after end_turn with no options). While it
-/// is open only selections are offered: CommandRunner sends every command to HandSelect, so plays, potions and end_turn
-/// would only be mislabelled picks (PR #28 review).
+// Hand selection can precede play (Tyranny) and keeps the queue busy until answered.
+// CommandRunner treats every command as a pick while it is open.
 internal static class CombatGate
 {
     internal enum Offer { Nothing, HandSelect, Play }
@@ -16,6 +11,16 @@ internal static class CombatGate
         : playPhase && !queueBusy ? Offer.Play
         : Offer.Nothing;
 
-    /// One pick per hand card; with no card left the single pick confirms (HandSelect.Apply clicks confirm).
     internal static IEnumerable<int> HandSelectSlots(int handCount) => Enumerable.Range(0, Math.Max(1, handCount));
+
+    internal static List<Dictionary<string, object?>> HandSelection(Dictionary<string, object?> snapshot, int handCount)
+    {
+        // Rust validates every hand_slot against hand. Use the existing selection confirm when it is empty.
+        if (handCount == 0)
+        {
+            snapshot["reward_choices"] = new[] { new { kind = "confirm", id = "CONFIRM" } };
+            return [Decisions.Act("choose_reward", ("choice_slot", 0))];
+        }
+        return HandSelectSlots(handCount).Select(slot => Decisions.Act("play_card", ("hand_slot", slot))).ToList();
+    }
 }

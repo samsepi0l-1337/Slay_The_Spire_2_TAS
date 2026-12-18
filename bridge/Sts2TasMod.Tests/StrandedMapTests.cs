@@ -4,31 +4,18 @@ using Xunit;
 public class StrandedMapTests
 {
     [Fact]
-    public void MapOpenedOverAnUnopenedTreasureRoomIsStranded()
+    public void OnlySettledMapsWithTravelDisabledCanBeStranded()
     {
-        // Rounds 47/58: travel finished into the treasure room, a stale proceed opened the map, travel stays off.
-        Assert.True(StrandedMap.Is(mapOpen: true, traveling: false, travelEnabled: false, sinceTravelMs: 60_000, roomHasChoices: true));
-    }
-
-    [Theory]
-    [InlineData(false, false, false, 60_000, true)] // map closed
-    [InlineData(true, true, false, 60_000, true)]   // still travelling to the next room
-    [InlineData(true, false, true, 60_000, true)]   // travel allowed: pick a node instead
-    [InlineData(true, false, false, 4_999, true)]   // inside our own travel guard
-    [InlineData(true, false, false, 60_000, false)] // nothing behind the map to show
-    public void OtherwiseTheMapIsLeftAlone(bool mapOpen, bool traveling, bool travelEnabled, long sinceTravelMs, bool roomHasChoices)
-    {
-        Assert.False(StrandedMap.Is(mapOpen, traveling, travelEnabled, sinceTravelMs, roomHasChoices));
-    }
-
-    [Theory]
-    [InlineData(false, 0, true)]       // our click just happened
-    [InlineData(false, 4_999, true)]   // inside the 5 s guard even if travel already finished
-    [InlineData(true, 9_000, true)]    // next room still entering (rounds 47/58/67: stale leave_room arrived here)
-    [InlineData(true, 15_000, false)]  // IsTraveling never cleared: stop holding
-    [InlineData(false, 5_000, false)]  // travel finished, guard over
-    public void RoomCommandsWaitWhileTravelSettles(bool traveling, long sinceTravelMs, bool settling)
-    {
-        Assert.Equal(settling, StrandedMap.TravelSettling(traveling, sinceTravelMs));
+        // Bit order: open, traveling, travel enabled, room choices.
+        foreach (long ms in new[] { long.MinValue, 0, 4999, 5000, 5001, 14999, 15000, 15001, long.MaxValue })
+        for (int mask = 0; mask < 16; mask++)
+        {
+            bool traveling = (mask & 2) != 0;
+            bool settling = StrandedMap.TravelSettling(traveling, ms);
+            bool stranded = StrandedMap.Is((mask & 1) != 0, traveling, (mask & 4) != 0, ms, (mask & 8) != 0);
+            Assert.Equal(ms < (traveling ? 15000 : 5000), settling);
+            Assert.Equal(mask == 0b1001 && ms >= 5000, stranded);
+            Assert.False(settling && stranded);
+        }
     }
 }

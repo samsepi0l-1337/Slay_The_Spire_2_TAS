@@ -83,7 +83,9 @@ pub fn run(
 ) -> Result<Summary> {
     let mut curriculum =
         (!cfg.characters.is_empty()).then(|| Curriculum::new(cfg.characters.clone()));
-    if let (Some(c), Some(last)) = (curriculum.as_mut(), last_run_character(&cfg.model_dir)) {
+    if let Some(c) = curriculum.as_mut()
+        && let Some(last) = last_run_character(&cfg.model_dir)
+    {
         c.resume_after(&last);
     }
     let mut learner = load(&model_dir(&cfg.model_dir, curriculum.as_ref()), cfg)?;
@@ -257,11 +259,12 @@ fn announce(out: &mut dyn Write, curriculum: Option<&Curriculum>, execute: bool)
     Ok(())
 }
 
-/// Character of the newest line in runs.jsonl (written by `log_run`), if any.
+/// A crash can truncate even a UTF-8 code point. Decode each row independently, newest first.
 fn last_run_character(base: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(base.join("runs.jsonl")).ok()?;
-    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    let bytes = std::fs::read(base.join("runs.jsonl")).ok()?;
+    let value = bytes
+        .rsplit(|&b| b == b'\n')
+        .find_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())?;
     value["character"].as_str().map(str::to_string)
 }
 
@@ -273,18 +276,13 @@ fn log_run(
 ) -> Result<()> {
     std::fs::create_dir_all(base)?;
     let line = json!({
-        "character": curriculum.map(|c| c.current().to_string()).or(s.character().map(str::to_string)),
+        "character": curriculum.map(Curriculum::current).or_else(|| s.character()),
         "floor": s.floor,
         "act": s.act,
         "cleared": cleared,
         "ts": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),
     });
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(base.join("runs.jsonl"))?;
-    writeln!(file, "{line}")?;
-    Ok(())
+    dataset::append_json(&base.join("runs.jsonl"), &line)
 }
 
 fn write_status(
