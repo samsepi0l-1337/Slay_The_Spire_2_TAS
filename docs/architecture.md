@@ -32,7 +32,8 @@ duplicate and out-of-order frames are dropped (fail closed).
 - 34 numeric observations (hp, energy, stars, orb slots, Osty hp, gold, floor, act, ascension, enemy hp/block, incoming
   damage, pile sizes, phase one-hot). No card values.
 - Option features: action type one-hot, slots, target hp/block/intent damage, price and price/gold, enabled flag, plus the
-  option's entity token (played card, map node kind, reward/shop/rest id, potion id).
+  option's entity token (played card, map node kind, reward/shop/rest id, potion id). State and option feature vectors
+  are allocated once; the scalar/one-hot ordering remains part of the encoder contract.
 
 ## 3. Learner (`src/model.rs`, `src/ppo.rs`)
 
