@@ -132,12 +132,8 @@ pub fn state_obs(s: &Snapshot) -> StateObs {
         ratio(s.relics.len() as i64, 30.0),
         ratio(s.potions.len() as i64, 5.0),
     ];
-    let mut numeric = scalars.to_vec();
-    numeric.extend(
-        PHASES
-            .iter()
-            .map(|phase| f32::from(u8::from(s.phase == *phase))),
-    );
+    let phases = PHASES.map(|phase| f32::from(u8::from(s.phase == phase)));
+    let numeric = [scalars.as_slice(), &phases].concat();
     let context = [
         token("character", s.character().unwrap_or("")),
         token("room", s.extra_str("room").unwrap_or("")),
@@ -186,17 +182,14 @@ pub fn action_token(s: &Snapshot, a: &Action) -> i64 {
 }
 
 pub fn action_obs(s: &Snapshot, a: &Action) -> ActionObs {
-    let mut numeric: Vec<f32> = ACTION_TYPES
-        .iter()
-        .map(|t| f32::from(u8::from(a.action_type == *t)))
-        .collect();
+    let kinds = ACTION_TYPES.map(|kind| f32::from(u8::from(a.action_type == kind)));
     let target = a
         .arg("target_slot")
         .and_then(|i| usize::try_from(i).ok())
         .and_then(|i| s.enemies.get(i));
     let choice = s.choice_for(a);
     let cost = choice.map_or(0, |c| c.cost);
-    numeric.extend([
+    let features = [
         ratio(a.arg("hand_slot").unwrap_or(0), 10.0),
         ratio(a.arg("target_slot").unwrap_or(0), 5.0),
         ratio(
@@ -218,9 +211,9 @@ pub fn action_obs(s: &Snapshot, a: &Action) -> ActionObs {
             0.0
         },
         f32::from(u8::from(choice.is_none_or(|c| c.enabled && c.affordable))),
-    ]);
+    ];
     ActionObs {
-        numeric,
+        numeric: [kinds.as_slice(), &features].concat(),
         token: action_token(s, a),
     }
 }
