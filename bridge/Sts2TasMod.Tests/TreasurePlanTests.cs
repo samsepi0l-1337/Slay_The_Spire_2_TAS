@@ -31,21 +31,19 @@ public class TreasurePlanTests
     }
 
     [Fact]
-    public void UnopenedChestIsOpenedWhateverWasChosen()
+    public void EveryCommandOpensFirstAndOnlyReadyInRangeRelicsCanBeTaken()
     {
-        // Round 47: leave_room (slot null) in an unopened treasure room proceeded and stranded the run on the map.
-        foreach (int? slot in new int?[] { null, 0, 3, -1 })
+        foreach (bool opened in new[] { false, true })
+        foreach (bool pending in new[] { false, true })
+        foreach (int count in Enumerable.Range(0, 9).Append(int.MaxValue))
+        foreach (int? slot in new int?[] { null, int.MinValue, -1, 0, 1, count - 1, count, int.MaxValue })
         {
-            Assert.Equal(TreasurePlan.Move.OpenChest, TreasurePlan.Step(false, false, slot, 0));
+            var step = TreasurePlan.Step(opened, pending, slot, count);
+            Assert.Equal(!opened, step == TreasurePlan.Move.OpenChest);
+            Assert.Equal(opened && pending, step == TreasurePlan.Move.Wait);
+            bool canTake = slot.HasValue && (uint)slot.Value < (uint)count;
+            Assert.Equal(opened && !pending && canTake, step == TreasurePlan.Move.TakeRelic);
+            Assert.Equal(opened && !pending && !canTake, step == TreasurePlan.Move.Proceed);
         }
-    }
-
-    [Fact]
-    public void OpenedChestWaitsTakesOrProceeds()
-    {
-        Assert.Equal(TreasurePlan.Move.Wait, TreasurePlan.Step(true, true, null, 0));
-        Assert.Equal(TreasurePlan.Move.TakeRelic, TreasurePlan.Step(true, false, 1, 2));
-        Assert.Equal(TreasurePlan.Move.Proceed, TreasurePlan.Step(true, false, 2, 2));
-        Assert.Equal(TreasurePlan.Move.Proceed, TreasurePlan.Step(true, false, null, 0));
     }
 }

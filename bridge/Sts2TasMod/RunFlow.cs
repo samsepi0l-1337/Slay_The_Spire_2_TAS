@@ -131,15 +131,17 @@ public static class RunFlow
         }
     }
 
-    internal static bool MapIsOpen()
+    internal static bool MapIsOpen() => GetOpenMap() is not null;
+
+    private static NMapScreen? GetOpenMap()
     {
         try
         {
-            return NMapScreen.Instance is { IsOpen: true };
+            return NMapScreen.Instance is { IsOpen: true } map ? map : null;
         }
         catch (Exception)
         {
-            return false;
+            return null;
         }
     }
 
@@ -217,13 +219,10 @@ public static class RunFlow
         {
             actions.AddRange(PotionActions.Discards(player));
         }
-        var frame = SnapshotFactory.Base(architect ? "terminal" : phase, act, floor, architect ? "architect" : loading ? "loading" : phase, player);
+        var frame = SnapshotFactory.Base(phase, act, floor, loading ? "loading" : phase, player, architect);
         frame[choiceKey] = choices ?? Array.Empty<object>();
         frame["valid_actions"] = actions;
         var extras = (Dictionary<string, object?>)frame["extras"]!;
-        extras["architect"] = architect;
-        extras["act3_boss_cleared"] = architect || IsVictory();
-        extras["victory"] = IsVictory();
         extras["loading"] = loading;
         extras["ui"] = loading ? "loading" : ui;
         return frame;
@@ -275,24 +274,13 @@ public static class RunFlow
             System.Environment.TickCount64 - _lastTravelMs, RoomChoices.Capture() is not null);
     }
 
-    private static bool TravelLocked()
-    {
-        var enabled = NMapScreen.Instance?.GetType().GetProperty("IsTravelEnabled")?.GetValue(NMapScreen.Instance) as bool?;
-        return enabled == false || System.Environment.TickCount64 - _lastTravelMs < StrandedMap.TravelGuardMs;
-    }
+    private static bool TravelLocked() =>
+        NMapScreen.Instance?.IsTravelEnabled == false || System.Environment.TickCount64 - _lastTravelMs < StrandedMap.TravelGuardMs;
 
     private static List<MapPoint> TravelablePoints()
     {
         var result = new List<MapPoint>();
-        NMapScreen? map;
-        try
-        {
-            map = NMapScreen.Instance is { IsOpen: true } open ? open : null;
-        }
-        catch (Exception)
-        {
-            return result;
-        }
+        var map = GetOpenMap();
         if (map is null)
         {
             return result;
@@ -317,11 +305,7 @@ public static class RunFlow
     {
         var root = Nodes.Root();
         if (CombatManager.Instance is { IsInProgress: true }) { return false; }
-        try
-        {
-            if (NMapScreen.Instance is { IsOpen: true }) { return false; }
-        }
-        catch (Exception) { }
+        if (MapIsOpen()) { return false; }
         if (MenuNav.OnMenuScreens()) { return false; }
         if (Nodes.FindType(root, "NRewardsScreen") is Node rewards && Nodes.IsShown(rewards)) { return false; }
         if (Nodes.FindType(root, "NCardRewardSelectionScreen") is Node cards && Nodes.IsShown(cards)) { return false; }

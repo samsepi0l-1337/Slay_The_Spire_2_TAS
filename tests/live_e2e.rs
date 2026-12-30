@@ -82,13 +82,11 @@ fn live_loop_rotates_characters_updates_and_stops_after_all_clear() {
         &config(dir.path(), &["IRONCLAD", "SILENT"]),
     )
     .unwrap();
-    let lines = sent(&out);
-    let controls: Vec<&Value> = lines
-        .iter()
-        .filter(|l| l.get("character").is_some())
+    let controls: Vec<_> = sent(&out)
+        .into_iter()
+        .filter_map(|line| line.get("character").cloned())
         .collect();
-    assert_eq!(controls.len(), 3, "start + two rotations: {controls:?}");
-    assert_eq!(controls[1]["character"], "SILENT");
+    assert_eq!(controls, ["IRONCLAD", "SILENT", "IRONCLAD"]);
     assert_eq!(summary.commands, 7);
     assert_eq!(summary.runs, 2);
     let logged = sts2_tas::dataset::load(&dir.path().join(sts2_tas::dataset::FILE)).unwrap();
@@ -105,13 +103,8 @@ fn live_loop_rotates_characters_updates_and_stops_after_all_clear() {
     assert!(summary.updates >= 1);
     assert!(dir.path().join("ironclad/agent.safetensors").exists());
     assert!(dir.path().join("silent/meta.json").exists());
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("runs.jsonl"))
-            .unwrap()
-            .lines()
-            .count(),
-        2
-    );
+    let log = std::fs::read_to_string(dir.path().join("runs.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 2);
     let status: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.path().join("status.json")).unwrap())
             .unwrap();
@@ -123,13 +116,23 @@ fn restarted_agent_continues_the_rotation_after_the_last_logged_run() {
     // Rounds 74-79: every round restarts the agent; starting from IRONCLAD each time, REGENT and NECROBINDER never ran.
     let dir = tempfile::tempdir().unwrap();
     let cfg = config(dir.path(), &["IRONCLAD", "SILENT", "DEFECT"]);
-    run(script().into_iter(), &mut Vec::new(), &cfg).unwrap();
-    let mut out = Vec::new();
-    run(script().into_iter(), &mut out, &cfg).unwrap();
-    let first = sent(&out)
-        .into_iter()
-        .find_map(|l| l.get("character").cloned());
-    assert_eq!(first.unwrap(), "DEFECT", "IRONCLAD, SILENT ran before");
+    let path = dir.path().join("runs.jsonl");
+    std::fs::write(&path, b"{").unwrap();
+    let mut first = Vec::new();
+    run(script().into_iter(), &mut first, &cfg).unwrap();
+    assert_eq!(sent(&first)[0]["character"], "IRONCLAD");
+    let log = std::fs::read(&path).unwrap();
+    for tail in [b"".as_slice(), b"{\"character\":", b"\xf0\x9f\n \r\n{"] {
+        std::fs::write(&path, [log.as_slice(), tail].concat()).unwrap();
+        let mut out = Vec::new();
+        let frames = vec![played(map(1), "DEFECT"), victory()];
+        run(frames.into_iter(), &mut out, &cfg).unwrap();
+        assert_eq!(sent(&out)[0]["character"], "DEFECT", "tail {tail:?}");
+        let bytes = std::fs::read(&path).unwrap();
+        let row = bytes.split_inclusive(|&b| b == b'\n').next_back().unwrap();
+        let appended: Value = serde_json::from_slice(row).unwrap();
+        assert_eq!(appended["character"], "DEFECT");
+    }
 }
 
 #[test]
@@ -283,11 +286,7 @@ fn busy_combat_frames_wait_without_commands() {
     let summary = run(frames.into_iter(), &mut out, &cfg).unwrap();
     assert_eq!(summary.commands, 2);
     assert_eq!(summary.transitions, 1);
-    assert_eq!(
-        sent(&out).len(),
-        3,
-        "character control line + one command per actionable frame"
-    );
+    assert_eq!(sent(&out).len(), 3, "control + two actionable frames");
 }
 
 /// End to end through the real binary: TCP bridge stand-in streams frames, the agent answers with commands.

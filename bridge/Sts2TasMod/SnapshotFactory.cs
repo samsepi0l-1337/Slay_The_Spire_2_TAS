@@ -26,7 +26,8 @@ public static class SnapshotFactory
                 return RunFlow.OutOfCombat();
             }
             var pcs = player.PlayerCombatState;
-            if (!HandSelect.Active() && OverlayClicks.HasRewardUi())
+            var handSelect = HandSelect.Active();
+            if (!handSelect && OverlayClicks.HasRewardUi())
             {
                 var selectRun = RunManager.Instance?.DebugOnlyGetState();
                 return RunFlow.SelectionFrame("combat", (selectRun?.CurrentActIndex ?? 0) + 1, selectRun?.ActFloor ?? 1, false);
@@ -37,18 +38,20 @@ public static class SnapshotFactory
             var act = (run?.CurrentActIndex ?? 0) + 1;
             var floor = run?.ActFloor ?? 1;
             var architect = RunFlow.IsArchitect(run) || enemies.Any(enemy => (enemy["id"]?.ToString() ?? "").Contains("architect", StringComparison.OrdinalIgnoreCase));
-            var snapshot = Base(architect || combat.IsOverOrEnding || !player.Creature.IsAlive ? "terminal" : "combat", act, floor,
-                architect ? "architect" : playPhase ? "combat-play" : "combat", player);
+            var snapshot = Base(combat.IsOverOrEnding || !player.Creature.IsAlive ? "terminal" : "combat", act, floor,
+                playPhase ? "combat-play" : "combat", player, architect);
             snapshot["hand"] = PlayerState.Cards(pcs.Hand.Cards);
             snapshot["draw_pile"] = PlayerState.Cards(pcs.DrawPile.Cards);
             snapshot["discard_pile"] = PlayerState.Cards(pcs.DiscardPile.Cards);
             snapshot["exhaust_pile"] = PlayerState.Cards(pcs.ExhaustPile.Cards);
             snapshot["enemies"] = enemies;
-            snapshot["valid_actions"] = LegalActions(player, pcs.Hand, enemies, playPhase);
-            var extras = (Dictionary<string, object?>)snapshot["extras"]!;
-            extras["architect"] = architect;
-            extras["act3_boss_cleared"] = architect || RunFlow.IsVictory();
-            extras["victory"] = RunFlow.IsVictory();
+            var offer = CombatGate.For(playPhase, handSelect, RunManager.Instance?.ActionQueueSet is { IsEmpty: false });
+            snapshot["valid_actions"] = offer switch
+            {
+                CombatGate.Offer.HandSelect => CombatGate.HandSelection(snapshot, pcs.Hand.Cards.Count),
+                CombatGate.Offer.Play => LegalActions(player, pcs.Hand, enemies),
+                _ => new List<Dictionary<string, object?>>()
+            };
             return snapshot;
         }
         catch (Exception ex)
@@ -59,8 +62,9 @@ public static class SnapshotFactory
     }
 
     /// Shared envelope for every frame; callers fill piles, choices and actions.
-    internal static Dictionary<string, object?> Base(string phase, int act, int floor, string screenId, Player? player)
+    internal static Dictionary<string, object?> Base(string phase, int act, int floor, string screenId, Player? player, bool architect)
     {
+        var victory = RunFlow.IsVictory();
         return new Dictionary<string, object?>
         {
             ["game_version"] = GameVersion,
@@ -68,10 +72,10 @@ public static class SnapshotFactory
             ["schema_version"] = 1,
             ["seed"] = "live",
             ["timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            ["phase"] = phase,
+            ["phase"] = architect ? "terminal" : phase,
             ["floor"] = floor,
             ["act"] = act,
-            ["screen_id"] = screenId,
+            ["screen_id"] = architect ? "architect" : screenId,
             ["player"] = PlayerState.Player(player),
             ["deck"] = PlayerState.Cards(player?.Deck.Cards),
             ["hand"] = Array.Empty<object>(),
@@ -93,7 +97,10 @@ public static class SnapshotFactory
                 ["character"] = player?.Character.Id.Entry,
                 ["room"] = PlayerState.RoomType(),
                 ["ascension"] = PlayerState.Ascension(),
-                ["reached_act3"] = act >= 3
+                ["reached_act3"] = act >= 3,
+                ["architect"] = architect,
+                ["act3_boss_cleared"] = architect || victory,
+                ["victory"] = victory
             }
         };
     }
@@ -103,16 +110,9 @@ public static class SnapshotFactory
         return ReadInt(target, names);
     }
 
-    private static List<Dictionary<string, object?>> LegalActions(Player player, CardPile hand, List<Dictionary<string, object?>> enemies, bool playPhase)
+    private static List<Dictionary<string, object?>> LegalActions(Player player, CardPile hand, List<Dictionary<string, object?>> enemies)
     {
         var actions = new List<Dictionary<string, object?>>();
-        switch (CombatGate.For(playPhase, HandSelect.Active(), RunManager.Instance?.ActionQueueSet is { IsEmpty: false }))
-        {
-            case CombatGate.Offer.Nothing:
-                return actions;
-            case CombatGate.Offer.HandSelect:
-                return CombatGate.HandSelectSlots(hand.Cards.Count).Select(slot => Decisions.Act("play_card", ("hand_slot", slot))).ToList();
-        }
         for (var slot = 0; slot < hand.Cards.Count; slot++)
         {
             var card = hand.Cards[slot];

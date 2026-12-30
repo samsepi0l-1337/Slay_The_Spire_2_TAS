@@ -1,4 +1,4 @@
-# Feature contract at 5a91ec3
+# Feature contract since 5a91ec3
 
 Sources are the README, architecture, playbook, implementation ledger, exported Rust modules, bridge dispatch and Windows scripts.
 The roadmap is future work. The Rust test names below are searchable prefixes. Live refers to the manual Windows checks
@@ -28,11 +28,66 @@ in the ledger. Wire tests end at command serialization. Godot applies commands i
 | chest, pending holders, relics then leave | TreasurePlanTests, live relic unverified |
 | Neow bundle, relic + skip, Crystal Sphere cells + confirm | bundle live, +selection_slots_preserve, live relic and sphere unverified |
 | Windows play, agent, launcher, deploy retry, restart, watch, manual launch, signing and log inspection | windows-launcher.tests.ps1, windows-deploy.tests.ps1 (+relaunch counts, restart arguments, run-boundary wait), live desktop procedure in README |
+| SnapshotFactory.Capture, CombatGate, CommandRunner.Apply: hand picks alone even before play or with a busy queue, empty-hand confirm | CombatGateTests, selection_slots_preserve, live picks |
+| RunFlow.OutOfCombat / Apply: emit loading frames and drop room commands during travel, close a stranded map over a playable room | StrandedMapTests, Windows mod build |
+| SnapshotFactory.Base via Capture and OutOfCombat, architect and victory flags, terminal screen | tracker_scores, all_short_run_traces, envelope replay below |
+| RoomChoices.Treasure via RunFlow.Apply: open even on stale leave, wait for spawning, take by slot or proceed | TreasurePlanTests, Windows mod build |
+| ScreenAdvance.TryWorld: wait during a chosen rest action, allow another choice after cancelled Smith | RestGateTests, DecisionTests |
+| play --characters → live::run, Curriculum::resume_after: resume from runs.jsonl, wrap, ignore unknown character, recover and append after torn writes | curriculum_parses, +resume_after_preserves_rotation_and_stats, restarted_agent_continues |
+| windows-restart.ps1 -WaitRunMinutes, Wait-RunBoundary: arm before closing, retry torn status, distinguish loading and won fights from run end, enforce timeout | windows-deploy.tests.ps1 (mock task and process, real status files) |
+| Windows build workflow: lint, release, coverage and bridge jobs, source length, documentation links and production diff | scripts/tests/check_repo.py, scripts/check_repo.py --base 5a91ec3, hosted runs below |
 
 No HTTP routes. Full test discovery uses cargo test -- --list, dotnet test bridge/Sts2TasMod.Tests --list-tests
 and scripts/tests/*.tests.ps1. The playbook defines manual integration cases for the game-only interactions.
 
-## Replay and size
+## Rounds 42–82 since 8bcc773
+
+The table includes the earlier 5a91ec3–8bcc773 changes. The following checks cover the subsequent rounds through
+146f8de and the fixes in this pass.
+
+- CombatGateTests checks all eight phase, selection and queue combinations. Selection wins in all four cases.
+  Only an idle play phase otherwise permits play. The slot range has length max(1, count) for every hand size.
+  The test checks every emitted action and argument for sizes 0–64 and the range length at Int32.MaxValue.
+  With an empty hand, 146f8de emitted a pick rejected by Rust smoke with `play_card hand_slot=0 out of range 0`.
+  The serialized confirm choice now passes smoke with one legal action and probability 1. HandSelect handles it
+  before ordinary reward dispatch.
+- StrandedMapTests exhausts all 16 flag masks across the three time intervals separated by 5,000 and 15,000 ms,
+  including adjacent ticks and Int64 extrema. Only open, idle, disabled travel over room choices can strand a map
+  after the guard. That state excludes settling. At 15,000 ms both traveling states release commands.
+- TreasurePlanTests checks 320 cases across both flags, counts 0–8 and Int32.MaxValue, and representatives of
+  every slot class (absent, negative, in range, at or above count). The first two branches force open, then wait.
+  Only a ready chest and an index in [0, count) allow taking a relic. The remaining cases proceed.
+- RestGateTests already enumerates all four inputs. Only a prior choice with every button disabled waits.
+- For rotation length n, a match at p implies 0 ≤ p < n. Taking (p + 1) modulo n stays in range. A miss skips
+  the assignment, including for an empty list. The generated property covers repeated names, unknowns, varied
+  starting positions and preservation of stats and order. With SILENT followed by a truncated character field,
+  restarted_agent_continues reproduced IRONCLAD instead of DEFECT. It now verifies clean and torn restarts,
+  broken UTF-8, a log with no complete rows and a separately parseable next write.
+- On Windows an independent three-read model checked Wait-RunBoundary against all 512 traces over torn, absent,
+  combat, loading, won fight, menu, game over and changed-counter samples. The result, reads and sleeps matched
+  the first boundary or timeout. The existing deploy suite checks task order and the actual status-file reader.
+
+### Differential replay against 146f8de
+
+Temporary release harnesses used Windows recordings outside git. The Rust readers agreed on the last character,
+next character and model directory for all 290 prefixes of runs.jsonl
+(`2b93c651f9261b36c60ebce21822356f005b4da962d0a42fd4862371d6884542`).
+The shared-model path now skips this read. Median full-log read time over three warm batches of 10,000 reads
+on macOS was 10.24 µs before and 10.07 µs after.
+
+The .NET harness used 17,900 combat, map, shop, rest and treasure rows from frames.jsonl. It projected phase,
+hand length and map choice count onto game stand-ins. Map open and enabled flags came from map phase and
+available nodes. Both versions agreed on map visibility and 107,400 travel locks at six simulated elapsed times.
+All 71,600 serialized base envelopes matched with a fixed timestamp and all architect/victory pairs.
+Forcing hand selection matched all 15,120 nonempty hand projections. The 487 empty projections exercised the
+confirm fix. These are simulated selection states. The recording does not identify active hand selection.
+
+On macOS the median of three warm batches of 1,790,000 travel lock checks fell from 25.82 to 4.92 ms with
+direct property access. This measures the predicate on stand-ins. Windows compiled the mod against copied
+game assemblies. Each frame now shares a single victory result between both flags. Production changes total
+57 added and 66 removed lines. Live button timing, map closure and treasure interactions remain manual checks.
+
+## Earlier replay and size
 
 The Windows replay used an isolated copy of frames.jsonl, SHA-256
 `ee670a1185246e2c1e8bcc2a9ea618f244fb0b52f74a281f51188582886acaa8`.
